@@ -2237,7 +2237,7 @@ func _draw_swamp_creatures() -> void:
 		var atlas:Texture2D=GOLEM_APPROVED if kind=="golem" else FENRIR_APPROVED
 		var phase:float=float(ancient.get("walk_phase",0))
 		var frame:int=2 if striking else (int(phase/TAU*4.0)%4 if moving else 0)
-		_contact_shadow(center,size*0.28,size*0.07)
+		# Sprites aprovados ja contêm a base visual: sem manchas artificiais no solo.
 		_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.05 if kind=="fenrir" and moving else 0.0)
 		if striking and MAP_AREA.grow(-20*zoom).has_point(center):
 			var fade:float=clampf((float(ancient["hit_anim_until"])-world.swamp_clock)/0.35,0,1)
@@ -3077,6 +3077,6 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	if not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
 		frame=3 if int(world.swamp_clock*1.8)%2==0 else 0
 	var bounce:float=absf(sin(phase))*s*0.06 if moving and species in ["frog","rabbit","snow_hare"] else 0.0
-	_contact_shadow(p,s*0.28,s*0.07)
+	# Manter animacao e remover halo escuro artificial sob os animais.
 	_draw_walk_sprite(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,phase,false,bounce)
 
