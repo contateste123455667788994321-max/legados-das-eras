@@ -239,13 +239,13 @@ func toggle_rivals() -> void:
 func toggle_predators() -> void:
 	predators = not predators
 	if predators and beasts.is_empty():
-		for i in range(8):
-			var breed := "Lobo" if i < 6 else "Urso"
+		for i in range(11):
+			var breed:String = "Lobo" if i < 6 else (["Javaporco","Javaporco","Urso-pardo","Urso-negro","Urso-polar"][i-6])
 			beasts.append({
 				"id": new_id(), "name": breed + " " + str(i + 1), "species": breed,
 				"x": rng.randf_range(2.0, WIDTH - 3.0),
 				"y": rng.randf_range(2.0, SIZE - 3.0),
-				"health": 90.0 if breed == "Urso" else 55.0,
+				"health": 55.0 if breed == "Lobo" else 90.0,
 				"food": 4, "wander": rng.randf_range(0.0, 3.0),
 				"target_x": 8.0, "target_y": 8.0, "alive": true,
 				"temper": rng.randi_range(0, 100), "color": rng.randi_range(0, 4)
@@ -712,6 +712,12 @@ func load_world() -> bool:
 	towns = value.get("towns", [])
 	people = value.get("people", [])
 	beasts = value.get("beasts", [])
+	# Compatibilidade: o antigo Urso era o javaporco; os ursos novos sao especies separadas.
+	for beast in beasts:
+		if str(beast.get("species",""))=="Urso":
+			beast["species"]="Javaporco"
+			var old_name:String=str(beast.get("name",""))
+			if old_name.begins_with("Urso"): beast["name"]="Javaporco"+old_name.substr(4)
 	next_id = int(value.get("next_id", 1))
 	day = float(value.get("day", 0.0))
 	next_birth = float(value.get("next_birth", day + 120.0))
@@ -1333,7 +1339,9 @@ func animal_habitat(species:String,kind:String) -> bool:
 	match species:
 		"frog","capybara","heron","crocodile","turtle","duck": return kind in ["swamp","water","grass"]
 		"boar","fox": return kind in ["forest","grass"]
-		"Lobo","Urso": return kind in ["forest","grass","snow"]
+		"Lobo","Urso","Javaporco","Urso-pardo": return kind in ["forest","grass","snow"]
+		"Urso-negro": return kind in ["forest","grass"]
+		"Urso-polar": return kind=="snow"
 		"camel","lizard": return kind in ["sand","grass"]
 		"snow_hare","penguin": return kind in ["snow","forest"] if species=="snow_hare" else kind in ["snow","water"]
 		"goat","eagle": return kind in ["mountain","grass","forest"]
@@ -1951,7 +1959,7 @@ const SPAWN_NAMES:Dictionary={
 	"frog":"Sapo","capybara":"Capivara","heron":"Garca","camel":"Camelo",
 	"lizard":"Lagarto","snow_hare":"Lebre da neve","crocodile":"Crocodilo",
 	"turtle":"Tartaruga","duck":"Pato","boar":"Javali","fox":"Raposa",
-	"wolf":"Lobo","bear":"Urso","witch":"Bruxa do brejo",
+	"wolf":"Lobo","bear":"Javaporco","bear_brown":"Urso-pardo","bear_black":"Urso-negro","bear_polar":"Urso-polar","witch":"Bruxa do brejo",
 	"cow":"Vaca","sheep":"Ovelha","goat":"Cabra","horse":"Cavalo","pig":"Porco","dog":"Cão","cat":"Gato","eagle":"Águia","owl":"Coruja","crow":"Corvo","bat":"Morcego","penguin":"Pinguim","golem":"Golem de Pedra","fenrir":"Fenrir"
 }
 
@@ -2016,14 +2024,14 @@ func spawn_creature(species:String,point:Vector2) -> bool:
 	if wildlife.size()+beasts.size()>=160:
 		news="Limite de animais atingido."
 		return false
-	if species in ["wolf","bear"]:
+	if species in ["wolf","bear","bear_brown","bear_black","bear_polar"]:
 		var id:int=new_id()
 		var label:String=str(SPAWN_NAMES[species])
-		beasts.append({"id":id,"name":label+" "+str(id),"species":label,"x":p.x,"y":p.y,"health":90.0 if species=="bear" else 55.0,"food":4,"wander":0.0,"target_x":p.x,"target_y":p.y,"alive":true,"temper":50,"color":0})
+		beasts.append({"id":id,"name":label+" "+str(id),"species":label,"x":p.x,"y":p.y,"health":90.0 if species!="wolf" else 55.0,"food":4,"wander":0.0,"target_x":p.x,"target_y":p.y,"alive":true,"temper":50,"color":0})
 	else:
 		wildlife.append({"id":100000+new_id(),"species":species,"x":p.x,"y":p.y,"tx":p.x,"ty":p.y,"timer":0.2,"hunger":15.0,"breed_timer":120.0,"state":"Explorando"})
 	sound_event("spawn",p)
-	if species in ["wolf","bear"]: init_animal_health(beasts.back())
+	if species in ["wolf","bear","bear_brown","bear_black","bear_polar"]: init_animal_health(beasts.back())
 	else: init_animal_health(wildlife.back())
 	news=str(SPAWN_NAMES[species])+" criado no mapa."
 	return true
@@ -2366,11 +2374,11 @@ func swamp_combat_job(person:Dictionary) -> bool:
 
 func init_animal_health(animal:Dictionary) -> void:
 	var species:String=str(animal.get("species",""))
-	var hp:float=float({"chicken":18,"rabbit":22,"frog":10,"deer":65,"capybara":55,"heron":30,"camel":105,"lizard":12,"snow_hare":25,"crocodile":180,"turtle":65,"duck":25,"boar":95,"fox":50,"Lobo":85,"Urso":220,"cow":95,"sheep":42,"goat":48,"horse":100,"pig":65,"dog":55,"cat":24,"eagle":48,"owl":32,"crow":26,"bat":12,"penguin":36}.get(species,35))
+	var hp:float=float({"chicken":18,"rabbit":22,"frog":10,"deer":65,"capybara":55,"heron":30,"camel":105,"lizard":12,"snow_hare":25,"crocodile":180,"turtle":65,"duck":25,"boar":95,"fox":50,"Lobo":85,"Urso":220,"Javaporco":95,"Urso-pardo":220,"Urso-negro":185,"Urso-polar":260,"cow":95,"sheep":42,"goat":48,"horse":100,"pig":65,"dog":55,"cat":24,"eagle":48,"owl":32,"crow":26,"bat":12,"penguin":36}.get(species,35))
 	if not animal.has("max_health"):
 		var previous:float=float(animal.get("health",hp))
 		animal["max_health"]=hp
-		animal["health"]=minf(hp,previous) if animal.has("health") and species not in ["Lobo","Urso"] else (hp if bool(animal.get("alive",true)) else 0.0)
+		animal["health"]=minf(hp,previous) if animal.has("health") and species not in ["Lobo","Urso","Javaporco","Urso-pardo","Urso-negro","Urso-polar"] else (hp if bool(animal.get("alive",true)) else 0.0)
 	if not animal.has("hunger"): animal["hunger"]=15.0
 	if not animal.has("born_day"): animal["born_day"]=day
 	if not animal.has("xp"): animal["xp"]=0.0
@@ -2382,7 +2390,7 @@ func animal_level(animal:Dictionary) -> int:
 	return 1+int(animal_age(animal)/2.0)+int(float(animal.get("xp",0))/25.0)
 
 func animal_damage(animal:Dictionary) -> float:
-	return float({"crocodile":28,"fox":12,"boar":14,"deer":5,"Lobo":16,"Urso":32,"turtle":3,"capybara":4,"chicken":1,"rabbit":1,"frog":1,"heron":3,"camel":8,"lizard":1,"snow_hare":1,"duck":2,"cow":7,"sheep":2,"goat":5,"horse":9,"pig":5,"dog":8,"cat":3,"eagle":10,"owl":5,"crow":2,"bat":1,"penguin":2}.get(str(animal.get("species","")),2))
+	return float({"crocodile":28,"fox":12,"boar":14,"deer":5,"Lobo":16,"Urso":32,"Javaporco":14,"Urso-pardo":32,"Urso-negro":27,"Urso-polar":38,"turtle":3,"capybara":4,"chicken":1,"rabbit":1,"frog":1,"heron":3,"camel":8,"lizard":1,"snow_hare":1,"duck":2,"cow":7,"sheep":2,"goat":5,"horse":9,"pig":5,"dog":8,"cat":3,"eagle":10,"owl":5,"crow":2,"bat":1,"penguin":2}.get(str(animal.get("species","")),2))
 
 func damage_animal(animal:Dictionary,amount:float) -> bool:
 	init_animal_health(animal)
@@ -2418,7 +2426,7 @@ func animal_loot(species:String) -> Dictionary:
 	match species:
 		"crocodile": return {"meat":3,"croc_hide":2,"bone":1}
 		"chicken","duck","heron": return {"meat":1,"feather":2}
-		"deer","boar","camel","capybara","Urso": return {"meat":3,"hide":1,"bone":1}
+		"deer","boar","camel","capybara","Urso","Javaporco","Urso-pardo","Urso-negro","Urso-polar": return {"meat":3,"hide":1,"bone":1}
 		"fox","Lobo","rabbit","snow_hare","dog","cat","bat": return {"meat":1,"hide":1}
 		"cow","horse","pig","sheep","goat": return {"meat":3,"hide":1,"bone":1}
 		"eagle","owl","crow","penguin": return {"meat":1,"feather":2}
@@ -2785,10 +2793,10 @@ func _update_spider_poison(person:Dictionary,dt:float) -> void:
 func _hostile_animal_step(animal:Dictionary,dt:float) -> bool:
 	if not predators or not bool(animal.get("alive",true)) or float(animal.get("health",1))<=0: return false
 	var species:String=str(animal.get("species",""))
-	if species not in ["Lobo","Urso","crocodile","boar"]: return false
+	if species not in ["Lobo","Urso","Javaporco","Urso-pardo","Urso-negro","Urso-polar","crocodile","boar"]: return false
 	var pos:=Vector2(float(animal["x"]),float(animal["y"]))
 	animal["human_attack_cd"]=maxf(0,float(animal.get("human_attack_cd",0))-dt)
-	var radius:float=float({"Lobo":3.8,"Urso":2.8,"crocodile":2.6,"boar":1.7}[species])
+	var radius:float=float({"Lobo":3.8,"Urso":2.8,"Javaporco":1.7,"Urso-pardo":2.8,"Urso-negro":2.7,"Urso-polar":3.1,"crocodile":2.6,"boar":1.7}[species])
 	var victim:Dictionary={}
 	var best:float=radius
 	for person in people:
@@ -2812,14 +2820,14 @@ func _hostile_animal_step(animal:Dictionary,dt:float) -> bool:
 	animal["target_y"]=goal.y
 	animal["state"]="Perseguindo humano"
 	if best>0.5:
-		var pace:float=float({"Lobo":1.35,"Urso":0.95,"crocodile":0.88,"boar":1.18}[species])
+		var pace:float=float({"Lobo":1.35,"Urso":0.95,"Javaporco":1.18,"Urso-pardo":0.95,"Urso-negro":1.12,"Urso-polar":1.03,"crocodile":0.88,"boar":1.18}[species])
 		var next:=pos.move_toward(goal,dt*pace)
 		var biome:String=str(tiles[clampi(int(next.y),0,SIZE-1)][clampi(int(next.x),0,WIDTH-1)])
 		move_actor(animal,next-pos,dt)
 		return true
 	animal["state"]="Atacando humano"
 	if float(animal["human_attack_cd"])<=0:
-		animal["human_attack_cd"]=2.2 if species!="Urso" else 3.0
+		animal["human_attack_cd"]=3.0 if species in ["Urso","Urso-pardo","Urso-negro","Urso-polar"] else 2.2
 		_swamp_damage(victim,animal_damage(animal))
 		sound_at("growl",animal)
 		if bool(victim["alive"]) and float(victim["age"])>=16 and (is_military(victim) or bool(victim.get("combat_training",false))):
@@ -2834,7 +2842,7 @@ func react_to_hostile_animal(person:Dictionary) -> bool:
 	var best:float=2.1
 	for group in [beasts,wildlife]:
 		for animal in group:
-			if not bool(animal.get("alive",true)) or float(animal.get("health",1))<=0 or str(animal.get("species","")) not in ["Lobo","Urso","crocodile","boar"]: continue
+			if not bool(animal.get("alive",true)) or float(animal.get("health",1))<=0 or str(animal.get("species","")) not in ["Lobo","Urso","Javaporco","Urso-pardo","Urso-negro","Urso-polar","crocodile","boar"]: continue
 			var d:float=p.distance_to(Vector2(float(animal["x"]),float(animal["y"])))
 			if d<best:
 				best=d
@@ -2977,7 +2985,7 @@ func water_depth(p:Vector2) -> float:
 
 func swim_speed(actor:Dictionary,depth:float) -> float:
 	var species:String=str(actor.get("species","human"))
-	var factor:float=float({"human":0.47,"Lobo":0.64,"Urso":0.72,"deer":0.60,"rabbit":0.44,"snow_hare":0.44,"chicken":0.32,"capybara":1.08,"duck":1.15,"crocodile":1.2,"frog":0.94,"heron":0.52,"camel":0.43,"boar":0.63,"fox":0.57,"turtle":1.15,"lizard":0.52,"cow":0.58,"sheep":0.48,"goat":0.54,"horse":0.7,"pig":0.62,"dog":0.73,"cat":0.44,"penguin":1.25}.get(species,0.47))
+	var factor:float=float({"human":0.47,"Lobo":0.64,"Urso":0.72,"Javaporco":0.63,"Urso-pardo":0.72,"Urso-negro":0.73,"Urso-polar":0.80,"deer":0.60,"rabbit":0.44,"snow_hare":0.44,"chicken":0.32,"capybara":1.08,"duck":1.15,"crocodile":1.2,"frog":0.94,"heron":0.52,"camel":0.43,"boar":0.63,"fox":0.57,"turtle":1.15,"lizard":0.52,"cow":0.58,"sheep":0.48,"goat":0.54,"horse":0.7,"pig":0.62,"dog":0.73,"cat":0.44,"penguin":1.25}.get(species,0.47))
 	return lerpf(0.9,factor,clampf((depth-0.28)/0.72,0.0,1.0))
 
 func _nearest_swim_bank(p:Vector2) -> Vector2:
