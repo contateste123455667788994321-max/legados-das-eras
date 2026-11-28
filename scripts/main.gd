@@ -603,7 +603,7 @@ func _draw() -> void:
 			continue
 		var center := _world_to_screen(Vector2(float(b["x"]) + 0.5, float(b["y"]) + 0.5))
 		if not MAP_AREA.grow(40.0*zoom).has_point(center): continue
-		var key := "bear" if str(b["species"]) == "Urso" else "wolf"
+		var key:String=str({"Urso":"bear","Javaporco":"bear","Urso-pardo":"bear_brown","Urso-negro":"bear_black","Urso-polar":"bear_polar"}.get(str(b["species"]),"wolf"))
 		scene_depth.append({"y":center.y,"kind":"beast","p":center,"actor":b,"key":key})
 		if int(b["id"]) == selected_beast_id and MAP_AREA.grow(-18.0*zoom).has_point(center):
 			draw_arc(center, 15.0 * zoom, 0, TAU, 20, Color("#ffe890"), 2.0)
@@ -2313,7 +2313,13 @@ func _card_portrait(subject: Dictionary, human: bool) -> Texture2D:
 	if human:
 		return _human_portrait(subject)
 	var key := str(subject["species"])
-	var species: String = {"Urso": "bear", "Lobo": "wolf"}.get(key, key)
+	if key in ["Urso-pardo","Urso-negro","Urso-polar"]:
+		var bear_texture:Texture2D=BEAR_BROWN_WALK if key=="Urso-pardo" else (BEAR_BLACK_WALK if key=="Urso-negro" else BEAR_POLAR_WALK)
+		var bear_portrait:=AtlasTexture.new()
+		bear_portrait.atlas=bear_texture
+		bear_portrait.region=Rect2(0,0,64,64)
+		return bear_portrait
+	var species: String = {"Urso": "bear", "Javaporco":"bear", "Lobo": "wolf"}.get(key, key)
 	var row := ANIMAL_ROWS.find(species)
 	if row < 0: return null
 	var portrait := AtlasTexture.new()
@@ -2400,7 +2406,7 @@ func _track_visual_motion(delta:float) -> void:
 			var moved:Vector2=pos-previous
 			state["moving"]=moved.length()>0.0001 and delta>0
 			if absf(moved.x)>0.0001: state["face"]=-1.0 if moved.x<0 else 1.0
-			var gait:float=7.0 if actor.has("town") else (6.4 if str(actor.get("species","")) in ["boar","capybara","Urso","crocodile","camel","cow","horse"] else 11.0)
+			var gait:float=7.0 if actor.has("town") else (6.4 if str(actor.get("species","")) in ["boar","capybara","Urso","Javaporco","Urso-pardo","Urso-negro","Urso-polar","crocodile","camel","cow","horse"] else 11.0)
 			state["phase"]=fposmod(float(state["phase"])+minf(moved.length()*gait,delta*7.0),TAU)
 			state["pos"]=pos
 			visual_motion[id]=state
@@ -2433,6 +2439,21 @@ func _draw_actor_region_clipped(texture:Texture2D,source:Rect2,p:Vector2,dest:Re
 
 
 func _draw_animated_beast(b:Dictionary,p:Vector2,key:String) -> void:
+	if key in ["bear_brown","bear_black","bear_polar"]:
+		var atlas:Texture2D=BEAR_BROWN_WALK if key=="bear_brown" else (BEAR_BLACK_WALK if key=="bear_black" else BEAR_POLAR_WALK)
+		var motion:Dictionary=visual_motion.get(int(b["id"]),{})
+		var phase:float=float(motion.get("phase",0))
+		var moving:bool=bool(motion.get("moving",false)) and world.speed>0
+		var frame:int=([0,1,2,1][int(fposmod(phase,TAU)/TAU*4)] if moving else 0)
+		var face:float=float(motion.get("face",1.0))
+		var size:float=zoom*(37.0 if key!="bear_black" else 34.0)
+		var source:=Rect2(frame*64,0,64,64)
+		var depth:float=world.water_depth(Vector2(float(b["x"]),float(b["y"])))
+		if depth>0:
+			_draw_water_actor(atlas,source,p,size,face,depth,key,moving)
+		else:
+			_draw_walk_sprite(atlas,source,p,size,face,phase,false,0.0)
+		return
 	_draw_fauna(b,p,zoom*(33.0 if key=="bear" else 26.0),key)
 
 
@@ -3049,6 +3070,9 @@ func _delete_saved_world(path:String) -> void:
 	if home_open: _show_saved_worlds.call_deferred()
 
 const FAUNA_APPROVED:Texture2D=preload("res://assets/landscape/fauna_aprovada.png")
+const BEAR_BROWN_WALK:Texture2D=preload("res://assets/landscape/bear_walk.svg")
+const BEAR_BLACK_WALK:Texture2D=preload("res://assets/landscape/bear_black_walk.svg")
+const BEAR_POLAR_WALK:Texture2D=preload("res://assets/landscape/bear_polar_walk.svg")
 const WITCH_APPROVED:Texture2D=preload("res://assets/landscape/bruxa_aprovada.png")
 const GOLEM_APPROVED:Texture2D=preload("res://assets/landscape/golem_aprovado.png")
 const FENRIR_APPROVED:Texture2D=preload("res://assets/landscape/fenrir_referencia.png")
