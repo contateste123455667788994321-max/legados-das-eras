@@ -48,6 +48,8 @@ func _run_tests() -> void:
 	_check(fauna_approved.get_width()==48*4 and fauna_approved.get_height()==48*28 and Main.ANIMAL_ROWS.size()==28,"Prancha aprovada possui os 28 animais e quatro poses")
 	var fauna_image:Image=fauna_approved.get_image()
 	_check(fauna_image.get_region(Rect2i(0,48,48,48)).get_used_rect().has_area(),"Sprite do veado tem conteudo")
+	for atlas in [preload("res://assets/landscape/bear_walk.svg"),preload("res://assets/landscape/bear_black_walk.svg"),preload("res://assets/landscape/bear_polar_walk.svg")]:
+		_check(atlas.get_width()==256 and atlas.get_height()==64,"Quatro poses dos ursos preservadas")
 	var art:Texture2D=preload("res://assets/landscape/construcoes_aprovadas.png")
 	_check(art.get_width()==480 and art.get_height()==384,"Dois niveis de casa e tres castelos em quatro biomas")
 	var castle_world=World.new()
@@ -256,6 +258,9 @@ func _run_tests() -> void:
 	creator.tiles[10][38]="sand"
 	_check(creator.spawn_creature("crocodile",Vector2(38,10)),"Criador permite crocodilo fora do habitat")
 	_check(creator.spawn_creature("wolf",Vector2(38,10)),"Criador permite lobo em outro bioma")
+	for new_bear in ["bear_brown","bear_black","bear_polar"]:
+		_check(creator.spawn_creature(new_bear,Vector2(38,10)),"Criador permite "+new_bear)
+		_check(creator.beasts.back()["species"]==World.SPAWN_NAMES[new_bear],"Urso criado na especie correta")
 	var towns_count:int=creator.towns.size()
 	creator.tiles[10][40]="grass"
 	_check(creator.spawn_creature("human",Vector2(40,10)) and creator.towns.size()==towns_count+1,"Humano distante funda nova tribo")
@@ -443,7 +448,12 @@ func _run_tests() -> void:
 	_check(is_equal_approx(world.day, paused_day), "Pausa congela o tempo")
 	world.speed = 1.0
 	world.toggle_predators()
-	_check(world.predators and world.beasts.size() == 8, "Animais ativaveis")
+	_check(world.predators and world.beasts.size() == 11, "Animais ativaveis com tres especies de ursos")
+	var bear_count:Dictionary={"Javaporco":0,"Urso-pardo":0,"Urso-negro":0,"Urso-polar":0}
+	for beast in world.beasts:
+		var kind:String=str(beast["species"])
+		if bear_count.has(kind): bear_count[kind]=int(bear_count[kind])+1
+	_check(int(bear_count["Javaporco"])==2 and int(bear_count["Urso-pardo"])==1 and int(bear_count["Urso-negro"])==1 and int(bear_count["Urso-polar"])==1,"Javaporco e os tres ursos nascem separados")
 	var attack_world=World.new()
 	attack_world.generate_world()
 	attack_world.predators=true
