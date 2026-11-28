@@ -2552,7 +2552,7 @@ const CRAFT_RECIPES:Dictionary={
 	"wood_spear":{"wood":2},
 	"wood_shield":{"wood":3,"fiber":1},
 	"iron_shield":{"wood":2,"metal":2},
-	"spear":{"wood":2,"stone":1},
+	"spear":{"wood":5,"stone":3},
 	"cord":{"fiber":2},
 	"bow":{"wood":2,"cord":1},
 	"arrows":{"wood":1,"stone":1,"feather":1},
