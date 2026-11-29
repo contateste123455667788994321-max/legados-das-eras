@@ -159,6 +159,20 @@ func _run() -> void:
 			for animal in group:
 				game.visual_motion[int(animal["id"])]= {"moving":true,"phase":float(cycle)*PI/2.0,"face":1.0}
 		await _capture("06-fauna-passo-"+str(cycle),Vector2(10,7.5),1.45)
+	# Capturar todas as poses de asas e confirmar que o ciclo nao fica parado.
+	for species in ["crow","bat"]:
+		var frames:Array[int]=[]
+		for i in range(40):
+			var pose:int=game._fauna_flight_frame(species,float(i)/60.0)
+			if not frames.has(pose): frames.append(pose)
+		if frames.size()!=4:
+			failures+=1
+			push_error("Ciclo de voo incompleto: "+species)
+	for animal in w.wildlife:
+		if str(animal["species"]) in ["crow","bat"]: animal["flight_height"]=0.85
+	for i in range(4):
+		w.swamp_clock=float(i)*0.08
+		await _capture("06-voo-"+str(i),Vector2(10,7.5),1.45)
 	w.wildlife.clear()
 	w.beasts.clear()
 	w.speed=0.0

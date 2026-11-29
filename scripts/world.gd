@@ -2951,7 +2951,8 @@ func _bird_flight(animal:Dictionary,dt:float) -> bool:
 	var pos:=Vector2(float(animal["x"]),float(animal["y"]))
 	if remaining<=0:
 		animal["flight_height"]=0.0
-		animal["flight_wait"]=float(animal.get("flight_wait",8.0+float(int(animal["id"])%13)))-dt
+		var initial_wait:float=1.0+float(int(animal["id"])%3)*0.5 if species in ["crow","bat"] else 8.0+float(int(animal["id"])%13)
+		animal["flight_wait"]=float(animal.get("flight_wait",initial_wait))-dt
 		if float(animal["flight_wait"])>0 and str(animal.get("state",""))!="Fugindo": return false
 		var goal:Vector2=_preferred_animal_destination(pos,species)
 		if goal.distance_to(pos)<2.0: goal=pos+Vector2(rng.randf_range(-4,4),rng.randf_range(-3,3))
@@ -2960,7 +2961,7 @@ func _bird_flight(animal:Dictionary,dt:float) -> bool:
 		animal["flight_y"]=goal.y
 		animal["flight_duration"]=maxf(3.5,pos.distance_to(goal)/1.5+1.0)
 		remaining=float(animal["flight_duration"])
-		animal["flight_wait"]=rng.randf_range(5,14) if species in ["eagle","crow","bat","owl"] else rng.randf_range(12,25)
+		animal["flight_wait"]=rng.randf_range(2,5) if species in ["crow","bat"] else (rng.randf_range(5,14) if species in ["eagle","owl"] else rng.randf_range(12,25))
 		sound_at("bird",animal)
 	var duration:float=float(animal.get("flight_duration",4))
 	remaining=maxf(0,remaining-dt)

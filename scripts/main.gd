@@ -3218,6 +3218,13 @@ func _fauna_walk_frame(species:String,cycle:int,moving:bool) -> int:
 		return [0,1,2,1][posmod(cycle,4)]
 	return posmod(cycle,4)
 
+# Ciclo de asas independente da velocidade de deslocamento.
+func _fauna_flight_frame(species:String,clock:float) -> int:
+	var rate:float=18.0 if species=="bat" else (15.0 if species=="crow" else 10.0)
+	var step:int=posmod(int(floor(clock*rate)),6)
+	if species in ["crow","bat"]: return [0,1,2,3,2,1][step]
+	return [1,2,3,2,1,2][step]
+
 func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	var row:int=ANIMAL_ROWS.find(species)
 	if row<0: return
@@ -3229,8 +3236,14 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	var frame:int=_fauna_walk_frame(species,cycle,moving)
 	var height:float=float(animal.get("flight_height",0))
 	if height>0.01:
-		frame=1+int(world.swamp_clock*(7.0 if species=="bat" else 4.5))%3
-		_draw_walk_sprite(_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
+		var flight_clock:float=world.swamp_clock+float(int(animal["id"])%7)*0.037
+		frame=_fauna_flight_frame(species,flight_clock)
+		var flight_atlas:Texture2D=_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED
+		var flight_row:int=row
+		if species=="crow" and _crow_flight_art!=null:
+			flight_atlas=_crow_flight_art
+			flight_row=0
+		_draw_walk_sprite(flight_atlas,Rect2(frame*48,flight_row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
 		return
 	var depth:float=world.water_depth(Vector2(float(animal["x"]),float(animal["y"])))
 	if depth>0:
@@ -3246,6 +3259,7 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 
 # Limpeza localizada: nao altera os PNG originais nem a silhueta principal.
 var _clean_fauna:Texture2D
+var _crow_flight_art:Texture2D
 var _clean_buildings:Texture2D
 
 # Remover somente o cenario que veio junto com o recorte de cada animal.
@@ -3297,6 +3311,41 @@ func _clean_animal_frame(atlas:Image,origin:Vector2i,species:String) -> void:
 			if low>=39 and ground_count>=pixels.size()*0.35:
 				for local in pixels: atlas.set_pixelv(origin+local,Color.TRANSPARENT)
 
+# Preservar corpo e cabeca do corvo; asas articuladas com paleta escura.
+func _prepare_crow_flight(atlas:Image) -> void:
+	var row:int=ANIMAL_ROWS.find("crow")
+	var body:Image=atlas.get_region(Rect2i(0,row*48,48,48))
+	var result:=Image.create(192,48,false,Image.FORMAT_RGBA8)
+	result.fill(Color.TRANSPARENT)
+	var tips:Array[Vector2i]=[Vector2i(9,8),Vector2i(3,19),Vector2i(4,32),Vector2i(14,43)]
+	for frame in range(4):
+		var cell:Image=body.duplicate()
+		var far:=Image.create(48,48,false,Image.FORMAT_RGBA8)
+		far.fill(Color.TRANSPARENT)
+		var tip:Vector2i=tips[frame]+Vector2i(7,-2)
+		_paint_crow_wing(far,tip,Vector2i(23,27),true)
+		far.blend_rect(cell,Rect2i(0,0,48,48),Vector2i.ZERO)
+		_paint_crow_wing(far,tips[frame],Vector2i(20,30),false)
+		result.blit_rect(far,Rect2i(0,0,48,48),Vector2i(frame*48,0))
+	_crow_flight_art=ImageTexture.create_from_image(result)
+
+func _paint_crow_wing(img:Image,tip:Vector2i,shoulder:Vector2i,distant:bool) -> void:
+	var a:=Vector2(shoulder)
+	var b:=Vector2(tip)
+	var mid:Vector2=a.lerp(b,0.53)+Vector2(-2,-3)
+	var trailing:Vector2=a.lerp(b,0.48)+Vector2(-3,6)
+	var shape:=PackedVector2Array([a+Vector2(4,-2),mid+Vector2(2,-4),b,b+Vector2(-2,3),b+Vector2(0,6),trailing+Vector2(-2,1),trailing,a+Vector2(-3,4)])
+	var inner:=PackedVector2Array([a+Vector2(2,-1),mid,b+Vector2(0,3),trailing,a+Vector2(-2,2)])
+	var edge:=Color("#20252c") if distant else Color("#252a31")
+	var fill:=Color("#343941") if distant else Color("#4a5058")
+	for y in range(48):
+		for x in range(48):
+			var p:=Vector2(x+0.5,y+0.5)
+			if not Geometry2D.is_point_in_polygon(p,shape): continue
+			var c:Color=fill if Geometry2D.is_point_in_polygon(p,inner) else edge
+			if not distant and c==fill and (x+y)%5==0: c=Color("#5d626a")
+			img.set_pixel(x,y,c)
+
 func _prepare_clean_art() -> void:
 	# Gerar passada da bruxa a partir da arte aprovada, sem duplicar a silhueta.
 	var witch_img:Image=WITCH_APPROVED.get_image()
@@ -3318,6 +3367,7 @@ func _prepare_clean_art() -> void:
 			for col in range(floori(animals.get_width()/48.0)):
 				_clean_animal_frame(animals,Vector2i(col*48,row*48),ANIMAL_ROWS[row])
 		_clean_fauna=ImageTexture.create_from_image(animals)
+		_prepare_crow_flight(animals)
 	var houses:Image=BUILDINGS_APPROVED.get_image()
 	if houses!=null and (not houses.is_compressed() or houses.decompress()==OK):
 		houses.convert(Image.FORMAT_RGBA8)
