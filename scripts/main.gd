@@ -3251,6 +3251,9 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 			flight_row=0
 		_draw_walk_sprite(flight_atlas,Rect2(frame*48,flight_row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
 		return
+	if species=="bat" and _bat_rest_art!=null:
+		_draw_walk_sprite(_bat_rest_art,Rect2(0,0,48,48),p,s,face,0.0,false,0.0)
+		return
 	var depth:float=world.water_depth(Vector2(float(animal["x"]),float(animal["y"])))
 	if depth>0:
 		_draw_water_actor(_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
@@ -3266,6 +3269,7 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 # Limpeza localizada: nao altera os PNG originais nem a silhueta principal.
 var _clean_fauna:Texture2D
 var _crow_flight_art:Texture2D
+var _bat_rest_art:Texture2D
 var _clean_buildings:Texture2D
 
 # Remover somente o cenario que veio junto com o recorte de cada animal.
@@ -3320,39 +3324,22 @@ func _clean_animal_frame(atlas:Image,origin:Vector2i,species:String) -> void:
 # Preservar corpo e cabeca do corvo; asas articuladas com paleta escura.
 func _prepare_crow_flight(atlas:Image) -> void:
 	var row:int=ANIMAL_ROWS.find("crow")
-	var body:Image=atlas.get_region(Rect2i(0,row*48,48,48))
 	var result:=Image.create(192,48,false,Image.FORMAT_RGBA8)
-	result.fill(Color.TRANSPARENT)
-	var tips:Array[Vector2i]=[Vector2i(9,8),Vector2i(3,19),Vector2i(4,32),Vector2i(14,43)]
 	for frame in range(4):
-		var cell:Image=body.duplicate()
-		var far:=Image.create(48,48,false,Image.FORMAT_RGBA8)
-		far.fill(Color.TRANSPARENT)
-		var tip:Vector2i=tips[frame]+Vector2i(7,-2)
-		_paint_crow_wing(far,tip,Vector2i(23,27),true)
-		far.blend_rect(cell,Rect2i(0,0,48,48),Vector2i.ZERO)
-		_paint_crow_wing(far,tips[frame],Vector2i(20,30),false)
-		result.blit_rect(far,Rect2i(0,0,48,48),Vector2i(frame*48,0))
+		var cell:Image=atlas.get_region(Rect2i(frame*48,row*48,48,48))
+		result.blit_rect(cell,Rect2i(0,0,48,48),Vector2i(frame*48,0))
 	_crow_flight_art=ImageTexture.create_from_image(result)
-
-func _paint_crow_wing(img:Image,tip:Vector2i,shoulder:Vector2i,distant:bool) -> void:
-	var a:=Vector2(shoulder)
-	var b:=Vector2(tip)
-	var mid:Vector2=a.lerp(b,0.53)+Vector2(-2,-3)
-	var trailing:Vector2=a.lerp(b,0.48)+Vector2(-3,6)
-	var shape:=PackedVector2Array([a+Vector2(4,-2),mid+Vector2(2,-4),b,b+Vector2(-2,3),b+Vector2(0,6),trailing+Vector2(-2,1),trailing,a+Vector2(-3,4)])
-	var inner:=PackedVector2Array([a+Vector2(2,-1),mid,b+Vector2(0,3),trailing,a+Vector2(-2,2)])
-	var edge:=Color("#20252c") if distant else Color("#252a31")
-	var fill:=Color("#343941") if distant else Color("#4a5058")
+	var bat:Image=atlas.get_region(Rect2i(0,ANIMAL_ROWS.find("bat")*48,48,48))
+	var rest:=Image.create(48,48,false,Image.FORMAT_RGBA8)
 	for y in range(48):
 		for x in range(48):
-			var p:=Vector2(x+0.5,y+0.5)
-			if not Geometry2D.is_point_in_polygon(p,shape): continue
-			var c:Color=fill if Geometry2D.is_point_in_polygon(p,inner) else edge
-			if not distant and c==fill and (x+y)%5==0: c=Color("#5d626a")
-			img.set_pixel(x,y,c)
+			var c:Color=bat.get_pixel(x,y)
+			if c.a<0.1: continue
+			var dx:int=x-24
+			var nx:int=24+roundi(float(dx)*(0.45 if absi(dx)>7 else 1.0))
+			rest.set_pixel(nx,y,c)
+	_bat_rest_art=ImageTexture.create_from_image(rest)
 
-# Eliminar manchas de cenario e fragmentos desconectados sem trocar a paleta.
 func _clean_ancestral_frame(img:Image,witch:bool) -> void:
 	for y in range(64):
 		for x in range(64):
@@ -3434,15 +3421,16 @@ func _prepare_clean_art() -> void:
 					var to_y:int=y+lift
 					if to_y>=0 and to_y<64: golem_walk.set_pixel(frame*64+x,to_y,pixel)
 		_golem_art=ImageTexture.create_from_image(golem_walk)
-		# Em repouso, recolher o corpo em uma massa de pedras da mesma paleta.
-		var rest:Image=golem_walk.get_region(Rect2i(0,0,64,64))
-		var used:Rect2i=rest.get_used_rect()
-		if used.has_area():
-			var crouch:Image=rest.get_region(used)
-			crouch.resize(used.size.x,maxi(1,roundi(used.size.y*0.55)),Image.INTERPOLATE_NEAREST)
-			rest.fill(Color.TRANSPARENT)
-			rest.blit_rect(crouch,Rect2i(Vector2i.ZERO,crouch.get_size()),Vector2i(used.position.x,used.end.y-crouch.get_height()))
-		_golem_rest_art=ImageTexture.create_from_image(rest)
+		var rock:Image=preload("res://assets/landscape/rocha_aprovada.png").get_image()
+		if rock.is_compressed(): rock.decompress()
+		rock.convert(Image.FORMAT_RGBA8)
+		var bounds:Rect2i=rock.get_used_rect()
+		if bounds.has_area():
+			rock=rock.get_region(bounds)
+			rock.resize(52,maxi(1,roundi(52.0*float(bounds.size.y)/float(bounds.size.x))),Image.INTERPOLATE_NEAREST)
+			var rest:=Image.create(64,64,false,Image.FORMAT_RGBA8)
+			rest.blit_rect(rock,Rect2i(Vector2i.ZERO,rock.get_size()),Vector2i(6,64-rock.get_height()))
+			_golem_rest_art=ImageTexture.create_from_image(rest)
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
 		animals.convert(Image.FORMAT_RGBA8)
@@ -3467,6 +3455,11 @@ func _prepare_clean_art() -> void:
 					var below:Color=original.get_pixelv(p+Vector2i(0,1))
 					if left.a>0.95 and right.a>0.95 and above.a>0.95 and below.a>0.95:
 						houses.set_pixelv(p,above.lerp(below,0.5))
+		# Coordenadas das microfrestas confirmadas no atlas original da casa.
+		for p in [Vector2i(68,65),Vector2i(69,65),Vector2i(70,65),Vector2i(71,65),Vector2i(72,65),Vector2i(70,66),Vector2i(71,66),Vector2i(75,66)]:
+			if original.get_pixelv(p).a<0.5:
+				var sample:Color=original.get_pixelv(Vector2i(p.x,67))
+				if sample.a>0.9: houses.set_pixelv(p,sample)
 		# Apagar somente a fumaca acima da chamine; nao cortar a textura ao renderizar.
 		var smoke_rows:Array=[Vector2i(33,33),Vector2i(30,30),Vector2i(30,31),Vector2i(27,27)]
 		for row in range(4):
