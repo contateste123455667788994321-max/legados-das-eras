@@ -105,6 +105,33 @@ func _run() -> void:
 		game.visual_motion[int(animal["id"])]={"moving":false,"phase":0.0,"face":1.0}
 	for animal in w.beasts:
 		game.visual_motion[int(animal["id"])]={"moving":false,"phase":0.0,"face":1.0}
+	# Confirmar que a limpeza remove o cenario sem modificar o topo das silhuetas.
+	var original:Image=Main.FAUNA_APPROVED.get_image()
+	var cleaned:Image=game._clean_fauna.get_image()
+	if original.is_compressed(): original.decompress()
+	if cleaned.is_compressed(): cleaned.decompress()
+	original.convert(Image.FORMAT_RGBA8)
+	cleaned.convert(Image.FORMAT_RGBA8)
+	var removed:int=0
+	for row in range(Main.ANIMAL_ROWS.size()):
+		for col in range(4):
+			var visible:int=0
+			for y in range(48):
+				for x in range(48):
+					var pixel:=Vector2i(col*48+x,row*48+y)
+					var old:Color=original.get_pixelv(pixel)
+					var current:Color=cleaned.get_pixelv(pixel)
+					if current.a>0.1: visible+=1
+					if old.a>0.1 and current.a<0.1: removed+=1
+					if y<34 and old!=current:
+						failures+=1
+						push_error("Limpeza alterou o corpo de "+Main.ANIMAL_ROWS[row])
+			if visible<20:
+				failures+=1
+				push_error("Sprite vazio apos limpeza")
+	if removed<100:
+		failures+=1
+		push_error("Limpeza nao removeu residuos do atlas")
 	w.news="Teste visual - fauna em repouso"
 	await _capture("05-fauna-parada",Vector2(10,7.5),1.45)
 	w.speed=1.0

@@ -3248,6 +3248,55 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 var _clean_fauna:Texture2D
 var _clean_buildings:Texture2D
 
+# Remover somente o cenario que veio junto com o recorte de cada animal.
+# A textura original continua intacta e cada quadro mantem suas dimensoes.
+func _clean_animal_frame(atlas:Image,origin:Vector2i,species:String) -> void:
+	var green_animal:bool=species in ["frog","lizard","turtle","crocodile"]
+	var water_base:bool=species in ["heron","duck","crocodile","penguin"]
+	for y in range(34,48):
+		for x in range(48):
+			var p:=origin+Vector2i(x,y)
+			var c:Color=atlas.get_pixelv(p)
+			if c.a<0.10: continue
+			var grass:bool=c.g>=c.r*0.95 and c.g>c.b*1.3 and c.g>0.14
+			var water:bool=c.b>c.r*1.15 and c.g>c.r*1.10
+			# Penas, pelos, cascos e patas conservam as cores originais.
+			# Animais verdes: nao usar a cor da pele como mascara.
+			if grass and not green_animal and y>=39:
+				atlas.set_pixelv(p,Color.TRANSPARENT)
+			elif green_animal and species!="crocodile" and y>=43:
+				atlas.set_pixelv(p,Color.TRANSPARENT)
+			elif water_base and water and y>=36 and (species!="penguin" or y>=41 or x<19 or x>32):
+				atlas.set_pixelv(p,Color.TRANSPARENT)
+	# Remover ilhas de terra e grama soltas na base, inclusive sob animais verdes.
+	# Componentes conectados ao corpo nunca sao descartados nesta etapa.
+	var visited:Dictionary={}
+	for y in range(48):
+		for x in range(48):
+			var start:=Vector2i(x,y)
+			if visited.has(start): continue
+			visited[start]=true
+			if atlas.get_pixelv(origin+start).a<0.10: continue
+			var pixels:Array[Vector2i]=[start]
+			var cursor:int=0
+			var low:int=48
+			var ground_count:int=0
+			while cursor<pixels.size():
+				var local:Vector2i=pixels[cursor]
+				cursor+=1
+				low=mini(low,local.y)
+				var pixel:Color=atlas.get_pixelv(origin+local)
+				if (pixel.g>=pixel.r*0.95 and pixel.g>pixel.b*1.3 and pixel.g>0.14) or (water_base and pixel.b>pixel.r*1.15 and pixel.g>pixel.r*1.10):
+					ground_count+=1
+				for dy in range(-1,2):
+					for dx in range(-1,2):
+						var q:Vector2i=local+Vector2i(dx,dy)
+						if q.x<0 or q.y<0 or q.x>=48 or q.y>=48 or visited.has(q): continue
+						visited[q]=true
+						if atlas.get_pixelv(origin+q).a>=0.10: pixels.append(q)
+			if low>=39 and ground_count>=pixels.size()*0.35:
+				for local in pixels: atlas.set_pixelv(origin+local,Color.TRANSPARENT)
+
 func _prepare_clean_art() -> void:
 	# Gerar passada da bruxa a partir da arte aprovada, sem duplicar a silhueta.
 	var witch_img:Image=WITCH_APPROVED.get_image()
@@ -3265,35 +3314,9 @@ func _prepare_clean_art() -> void:
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
 		animals.convert(Image.FORMAT_RGBA8)
-		for row in range(floori(animals.get_height()/48.0)):
+		for row in range(mini(ANIMAL_ROWS.size(),floori(animals.get_height()/48.0))):
 			for col in range(floori(animals.get_width()/48.0)):
-				var origin:=Vector2i(col*48,row*48)
-				var visited:Dictionary={}
-				for y in range(48):
-					for x in range(48):
-						var start:=Vector2i(x,y)
-						if visited.has(start): continue
-						visited[start]=true
-						if animals.get_pixelv(origin+start).a<0.1: continue
-						var pixels:Array[Vector2i]=[start]
-						var cursor:int=0
-						var grassy:int=0
-						var low:int=48
-						while cursor<pixels.size():
-							var pos:Vector2i=pixels[cursor]
-							cursor+=1
-							var pixel:Color=animals.get_pixelv(origin+pos)
-							low=mini(low,pos.y)
-							if pixel.h>=0.13 and pixel.h<=0.40 and pixel.s>=0.30: grassy+=1
-							for dy in range(-1,2):
-								for dx in range(-1,2):
-									var q:Vector2i=pos+Vector2i(dx,dy)
-									if q.x<0 or q.y<0 or q.x>=48 or q.y>=48 or visited.has(q): continue
-									visited[q]=true
-									if animals.get_pixelv(origin+q).a>=0.1: pixels.append(q)
-						# So ilhas pequenas de vegetacao separadas do corpo, junto aos pes.
-						if low>=33 and pixels.size()<=45 and grassy>=pixels.size()*0.8:
-							for pos in pixels: animals.set_pixelv(origin+pos,Color.TRANSPARENT)
+				_clean_animal_frame(animals,Vector2i(col*48,row*48),ANIMAL_ROWS[row])
 		_clean_fauna=ImageTexture.create_from_image(animals)
 	var houses:Image=BUILDINGS_APPROVED.get_image()
 	if houses!=null and (not houses.is_compressed() or houses.decompress()==OK):
