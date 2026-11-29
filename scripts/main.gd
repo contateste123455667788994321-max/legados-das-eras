@@ -2079,7 +2079,7 @@ func _draw_project_marker(site:Dictionary,p:Vector2,unit:float) -> void:
 	var received:float=float(delivered.get("wood",0))+float(delivered.get("stone",0))
 	var portion:float=clampf(received/total,0,1)
 	var ratio:float=clampf(float(site.get("progress",0))/maxf(1,float(site["duration"])),0,1)
-	var icon:String={"castle":"castle","upgrade":"hut","house":"hut","farm":"farm","campfire":"fire","oven":"oven","forge":"forge","crossing":"bridge"}.get(kind,"hut")
+	# O martelo branco simples indica somente a fase de obra, sem halo ou enfeites.
 	var badge_pos:Vector2=p-Vector2(0,unit*0.72)
 	var icon_size:float=clampf(unit*0.20,8.0,16.0)
 	var remaining_wood:int=maxi(0,ceili(float(required.get("wood",0))-float(delivered.get("wood",0))))
@@ -2097,6 +2097,14 @@ func _draw_project_marker(site:Dictionary,p:Vector2,unit:float) -> void:
 			draw_string(ThemeDB.fallback_font,q+Vector2(9,4),str(remaining_stone),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#dfe1d6"))
 	for n in range(int(ceil(portion*6))):
 		draw_rect(Rect2(p+Vector2((n%3-1)*unit*0.15,(n/3-0.3)*unit*0.12),Vector2(unit*0.13,unit*0.08)),Color("#ad8150"))
+	if remaining_wood==0 and remaining_stone==0 and not required.is_empty() and ratio<1.0:
+		var hammer_pos:Vector2=badge_pos-Vector2(0,unit*0.12)
+		var hammer_size:float=clampf(unit*0.27,12.0,22.0)
+		var hammer_bounds:=Rect2(hammer_pos-Vector2.ONE*hammer_size*0.5,Vector2.ONE*hammer_size)
+		if MAP_AREA.encloses(hammer_bounds):
+			# Silhueta unica: cabo diagonal e cabeca, sem riscos externos.
+			var h:float=hammer_size/16.0
+			draw_colored_polygon(PackedVector2Array([hammer_pos+Vector2(-7,5)*h,hammer_pos+Vector2(-5,7)*h,hammer_pos+Vector2(2,0)*h,hammer_pos+Vector2(4,2)*h,hammer_pos+Vector2(7,-1)*h,hammer_pos+Vector2(0,-8)*h,hammer_pos+Vector2(-3,-5)*h,hammer_pos+Vector2(-1,-3)*h]),Color.WHITE)
 	var bar:=Rect2(p-Vector2(unit*0.30,unit*0.38),Vector2(unit*0.60,3.0))
 	draw_rect(bar,Color("#362b23"))
 	draw_rect(Rect2(bar.position,Vector2(bar.size.x*ratio,bar.size.y)),Color("#e8bd65"))
