@@ -349,7 +349,7 @@ func start_construction(town_id: int, kind: String) -> bool:
 		return false
 	if kind=="upgrade" and upgrade_index(town)<0: return false
 	if kind=="palisade" and next_palisade(town).is_empty(): return false
-	if kind=="castle" and (int(town["level"])<4 or castle_level(town)>=3 or not bool(town.get("forge",false))):
+	if kind=="castle" and (int(town["level"])<4 or castle_level(town)!=2 or not bool(town.get("forge",false))):
 		news="Castelo de pedra final exige era 4 e forja."
 		return false
 	if kind=="tribal_castle" and (castle_level(town)>0 or int(town.get("houses",0))<3 or active_population(town_id)<8):
@@ -358,7 +358,8 @@ func start_construction(town_id: int, kind: String) -> bool:
 	if kind=="castle_upgrade" and (castle_level(town)!=1 or int(town["level"])<3 or not bool(town.get("forge",false))):
 		news="Castelo nivel 2 exige era 3 e forja."
 		return false
-	if float(town.get("stone",0))<workshop_stone_cost(kind):
+	var incremental:bool=kind in ["castle","tribal_castle","castle_upgrade"]
+	if not incremental and float(town.get("stone",0))<workshop_stone_cost(kind):
 		news="Pedra insuficiente para a obra."
 		return false
 	if kind in ["campfire","oven","forge","crossing"]:
@@ -369,14 +370,15 @@ func start_construction(town_id: int, kind: String) -> bool:
 		if float(town.get("stone",0))<workshop_stone_cost(kind):
 			news="Pedra insuficiente para a obra."
 			return false
-	if float(town["wood"]) < cost:
+	if not incremental and float(town["wood"]) < cost:
 		news = "Madeira insuficiente: precisa de %d, tem %d." % [int(cost), int(float(town["wood"]))]
 		return false
-	town["wood"] = float(town["wood"]) - cost
+	if not incremental: town["wood"] = float(town["wood"]) - cost
 	var label:String={"castle":"castelo","tribal_castle":"fortificacao tribal","castle_upgrade":"ampliacao do castelo","upgrade":"melhoria de casa","campfire":"fogueira","house":"casa","farm":"fazenda","oven":"forno","forge":"forja","crossing":"ponte","palisade":"paliçada"}[kind]
 	town["construction"]={"kind":kind,"progress":0.0,"duration":float({"castle":150,"tribal_castle":42,"castle_upgrade":95,"palisade":7,"upgrade":24,"campfire":8,"house":12,"farm":15,"oven":20,"forge":32,"crossing":26}[kind])}
 	var stone_cost:float=workshop_stone_cost(kind)
-	town["stone"]=float(town.get("stone",0))-stone_cost
+	if not incremental: town["stone"]=float(town.get("stone",0))-stone_cost
+	town["construction"]["incremental_funding"]=incremental
 	_prepare_project(town)
 
 	sound_at("build",town)
@@ -397,6 +399,7 @@ func progress_construction(town: Dictionary, dt: float) -> void:
 	var required:Dictionary=site["required"]
 	var delivered:Dictionary=site["delivered"]
 	var fraction:float=(float(delivered["wood"])+float(delivered["stone"]))/maxf(1.0,float(required["wood"])+float(required["stone"]))
+	if float(delivered["wood"])+0.001<float(required["wood"]) or float(delivered["stone"])+0.001<float(required["stone"]): return
 	var old_progress:float=float(site["progress"])
 	site["progress"]=minf(float(site["duration"])*fraction,old_progress+dt*(1.0+minf(float(helpers)*0.35,0.9)))
 	if floori(old_progress/2.0)<floori(float(site["progress"])/2.0): sound_at("build",site)
@@ -1459,14 +1462,22 @@ func transport_job(p:Dictionary,town:Dictionary) -> bool:
 				in_transit+=float(load.get("amount",0))
 		var remaining:float=float(needed[key])-float(delivered[key])-in_transit
 		if remaining<=0.001: continue
+		var incremental:bool=bool(project.get("incremental_funding",false))
+		if incremental:
+			remaining=minf(remaining,floorf(float(town.get(key,0))))
+			if remaining<1.0: continue
+		if floorf(free_load(p)/resource_weight(key))<1.0: return false
 		_set_delivery_goal(p,store,"Buscando materiais")
 		if pos.distance_to(store)<0.65:
 			var amount:float=minf(remaining,floorf(free_load(p)/resource_weight(key)))
 			if amount>0:
+				if incremental: town[key]=maxf(0.0,float(town.get(key,0))-amount)
 				p["cargo"]={"kind":key,"amount":amount,"project":true,"project_id":project["project_id"]}
 				_set_delivery_goal(p,Vector2(float(project["x"]),float(project["y"])),"Entregando materiais")
 		return true
+	if float(delivered["wood"])+0.001<float(needed["wood"]) or float(delivered["stone"])+0.001<float(needed["stone"]): return false
 	_set_delivery_goal(p,Vector2(float(project["x"]),float(project["y"])),"Construindo")
+	_mark_action(p,"build",0.65)
 	return true
 
 func _set_delivery_goal(p:Dictionary,goal:Vector2,task:String) -> void:
