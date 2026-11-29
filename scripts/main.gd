@@ -24,6 +24,9 @@ var zoom := 1.05
 var visual_motion:Dictionary={}
 var witch_visual:Dictionary={}
 var _witch_walk_art:Texture2D
+var _witch_cast_art:Texture2D
+var _golem_art:Texture2D
+var _golem_rest_art:Texture2D
 var update_restarting:bool=false
 var update_previous_speed:float=1.0
 var home_open:bool=false
@@ -2334,12 +2337,12 @@ func _draw_swamp_creatures() -> void:
 		var casting:bool=str(witch.get("state",""))=="Lancando magia" and float(witch.get("cast",0.0))>4.0
 		if lift>0.15 or casting:
 			# Usar a pose limpa de invocacao; o quadro antigo 1 contem pixels estranhos.
-			_draw_walk_sprite(WITCH_APPROVED,Rect2(128,0,64,64),p,43.0*zoom,face,phase,false,0.0)
+			_draw_walk_sprite(_witch_cast_art if _witch_cast_art!=null else WITCH_APPROVED,Rect2(0,0,64,64) if _witch_cast_art!=null else Rect2(128,0,64,64),p,43.0*zoom,face,phase,false,0.0)
 		elif walking and _witch_walk_art!=null:
 			var step:int=int(fposmod(phase,TAU)/TAU*4.0)
 			_draw_walk_sprite(_witch_walk_art,Rect2(step*64,0,64,64),p,43.0*zoom,face,phase,false,absf(sin(phase))*1.4*zoom)
 		else:
-			_draw_walk_sprite(WITCH_APPROVED,Rect2(0,0,64,64),p,43.0*zoom,face,0.0,false,0.0)
+			_draw_walk_sprite(_witch_walk_art if _witch_walk_art!=null else WITCH_APPROVED,Rect2(0,0,64,64),p,43.0*zoom,face,0.0,false,0.0)
 		if MAP_AREA.grow(-30*zoom).has_point(p):
 			var bar:=Rect2(p+Vector2(-16,-37)*zoom,Vector2(32,4)*zoom)
 			draw_rect(bar,Color("#2a202d"))
@@ -2351,18 +2354,21 @@ func _draw_swamp_creatures() -> void:
 		var size:float=(106.0 if kind=="golem" else 66.0)*zoom
 		var moving:bool=bool(ancient.get("moving",false))
 		var striking:bool=float(ancient.get("hit_anim_until",0))>world.swamp_clock
-		var atlas:Texture2D=GOLEM_APPROVED if kind=="golem" else FENRIR_APPROVED
+		var atlas:Texture2D=(_golem_art if _golem_art!=null else GOLEM_APPROVED) if kind=="golem" else FENRIR_APPROVED
 		var phase:float=float(ancient.get("walk_phase",0))
-		var frame:int=2 if striking else (int(phase/TAU*4.0)%4 if moving else 0)
-		# Sprites aprovados ja contêm a base visual: sem manchas artificiais no solo.
-		_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.05 if kind=="fenrir" and moving else 0.0)
+		var frame:int=2 if striking else (int(fposmod(phase,TAU)/TAU*4.0) if moving else 0)
+		var dormant:bool=kind=="golem" and int(ancient.get("target_town",-1))<0 and not moving and not striking
+		if dormant and _golem_rest_art!=null:
+			_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
+		else:
+			_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.035 if moving else 0.0)
 		if striking and MAP_AREA.grow(-20*zoom).has_point(center):
 			var fade:float=clampf((float(ancient["hit_anim_until"])-world.swamp_clock)/0.35,0,1)
 			for i in range(7):
 				var angle:float=float(i)*TAU/7.0
 				var particle:Vector2=center+Vector2(cos(angle),sin(angle)*0.45)*(12.0+18.0*(1.0-fade))*zoom
 				draw_rect(Rect2(particle,Vector2.ONE*maxf(1.0,3.0*zoom*fade)),Color(0.65,0.55,0.42,fade) if kind=="golem" else Color(0.65,0.88,1.0,fade))
-		if MAP_AREA.grow(-30*zoom).has_point(center):
+		if not dormant and MAP_AREA.grow(-30*zoom).has_point(center):
 			var life:=Rect2(center+Vector2(-size*0.31,-size*0.98),Vector2(size*0.62,maxf(2,zoom*2)))
 			draw_rect(life,Color("#292b32"))
 			draw_rect(Rect2(life.position,Vector2(life.size.x*clampf(float(ancient["health"])/float(ancient["max_health"]),0,1),life.size.y)),Color("#a3dce7" if kind=="fenrir" else "#c3874c"))
@@ -3346,20 +3352,97 @@ func _paint_crow_wing(img:Image,tip:Vector2i,shoulder:Vector2i,distant:bool) -> 
 			if not distant and c==fill and (x+y)%5==0: c=Color("#5d626a")
 			img.set_pixel(x,y,c)
 
+# Eliminar manchas de cenario e fragmentos desconectados sem trocar a paleta.
+func _clean_ancestral_frame(img:Image,witch:bool) -> void:
+	for y in range(64):
+		for x in range(64):
+			var c:Color=img.get_pixel(x,y)
+			if c.a<0.1: continue
+			if not witch and y>=53 and c.g>c.r*1.10 and c.b>c.r*1.05:
+				img.set_pixel(x,y,Color.TRANSPARENT)
+	var visited:Dictionary={}
+	var components:Array=[]
+	for y in range(64):
+		for x in range(64):
+			var start:=Vector2i(x,y)
+			if visited.has(start): continue
+			visited[start]=true
+			if img.get_pixelv(start).a<0.10: continue
+			var pixels:Array[Vector2i]=[start]
+			var i:int=0
+			while i<pixels.size():
+				var p:Vector2i=pixels[i]
+				i+=1
+				for dy in range(-1,2):
+					for dx in range(-1,2):
+						var q:=p+Vector2i(dx,dy)
+						if q.x<0 or q.y<0 or q.x>=64 or q.y>=64 or visited.has(q): continue
+						visited[q]=true
+						if img.get_pixelv(q).a>=0.10: pixels.append(q)
+			components.append(pixels)
+	for component in components:
+		var count:int=component.size()
+		if count<=3:
+			for p in component: img.set_pixelv(p,Color.TRANSPARENT)
+		elif witch and count<=55:
+			var outside:bool=true
+			for p in component:
+				if p.x>=13 and p.x<=54: outside=false
+			if outside:
+				for p in component: img.set_pixelv(p,Color.TRANSPARENT)
+
 func _prepare_clean_art() -> void:
-	# Gerar passada da bruxa a partir da arte aprovada, sem duplicar a silhueta.
+	# Quadros separados, sem residuos flutuando da imagem de referencia.
 	var witch_img:Image=WITCH_APPROVED.get_image()
 	if witch_img!=null and (not witch_img.is_compressed() or witch_img.decompress()==OK):
 		witch_img.convert(Image.FORMAT_RGBA8)
+		var body:Image=witch_img.get_region(Rect2i(0,0,64,64))
+		var casting:Image=witch_img.get_region(Rect2i(128,0,64,64))
+		_clean_ancestral_frame(body,true)
+		_clean_ancestral_frame(casting,true)
+		_witch_cast_art=ImageTexture.create_from_image(casting)
 		var walk:=Image.create(256,64,false,Image.FORMAT_RGBA8)
 		walk.fill(Color.TRANSPARENT)
 		for frame in range(4):
 			for y in range(64):
-				var sway:int=roundi(sin(float(frame)*TAU/4.0)*clampf((float(y)-34.0)/14.0,0.0,1.0)*3.0)
 				for x in range(64):
+					var pixel:Color=body.get_pixel(x,y)
+					if pixel.a<0.10: continue
+					var sway:int=roundi(sin(float(frame)*TAU/4.0)*clampf((float(y)-34.0)/14.0,0.0,1.0)*2.0)
+					var leg:int=0
+					if y>=44:
+						leg=roundi(cos(float(frame)*TAU/4.0)*(1.0 if x<30 else -1.0)*clampf((float(y)-44.0)/8.0,0.0,1.0)*3.0)
 					var to_x:int=x+sway
-					if to_x>=0 and to_x<64: walk.set_pixel(frame*64+to_x,y,witch_img.get_pixel(x,y))
+					var to_y:int=y+leg
+					if to_x>=0 and to_x<64 and to_y>=0 and to_y<64: walk.set_pixel(frame*64+to_x,to_y,pixel)
 		_witch_walk_art=ImageTexture.create_from_image(walk)
+	var golem_img:Image=GOLEM_APPROVED.get_image()
+	if golem_img!=null and (not golem_img.is_compressed() or golem_img.decompress()==OK):
+		golem_img.convert(Image.FORMAT_RGBA8)
+		var golem_walk:=Image.create(256,64,false,Image.FORMAT_RGBA8)
+		golem_walk.fill(Color.TRANSPARENT)
+		for frame in range(4):
+			var cell:Image=golem_img.get_region(Rect2i(frame*64,0,64,64))
+			_clean_ancestral_frame(cell,false)
+			for y in range(64):
+				for x in range(64):
+					var pixel:Color=cell.get_pixel(x,y)
+					if pixel.a<0.10: continue
+					var lift:int=0
+					if y>=39:
+						lift=roundi(sin(float(frame)*TAU/4.0)*(1.0 if x<32 else -1.0)*clampf((float(y)-39.0)/12.0,0.0,1.0)*4.0)
+					var to_y:int=y+lift
+					if to_y>=0 and to_y<64: golem_walk.set_pixel(frame*64+x,to_y,pixel)
+		_golem_art=ImageTexture.create_from_image(golem_walk)
+		# Em repouso, recolher o corpo em uma massa de pedras da mesma paleta.
+		var rest:Image=golem_walk.get_region(Rect2i(0,0,64,64))
+		var used:Rect2i=rest.get_used_rect()
+		if used.has_area():
+			var crouch:Image=rest.get_region(used)
+			crouch.resize(used.size.x,maxi(1,roundi(used.size.y*0.55)),Image.INTERPOLATE_NEAREST)
+			rest.fill(Color.TRANSPARENT)
+			rest.blit_rect(crouch,Rect2i(Vector2i.ZERO,crouch.get_size()),Vector2i(used.position.x,used.end.y-crouch.get_height()))
+		_golem_rest_art=ImageTexture.create_from_image(rest)
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
 		animals.convert(Image.FORMAT_RGBA8)
