@@ -113,6 +113,25 @@ func _run() -> void:
 			game.visual_motion[int(animal["id"])]={"moving":true,"phase":PI/2.0,"face":1.0}
 	w.news="Teste visual - fauna usando quadro de caminhada"
 	await _capture("06-fauna-andando",Vector2(10,7.5),1.45)
+	# Impedir regressao: camelo nao pode ficar fixo nem usar quadro menor;
+	# tartaruga nao pode usar o quadro de cor diferente.
+	for species in Main.ANIMAL_ROWS:
+		if species=="bat": continue
+		var frames:Array[int]=[]
+		for cycle in range(4):
+			var frame:int=game._fauna_walk_frame(species,cycle,true)
+			if not frames.has(frame): frames.append(frame)
+		if frames.size()<3 or (species=="camel" and frames.has(3)) or (species=="turtle" and frames.has(2)):
+			failures+=1
+			push_error("Ciclo de caminhada invalido: "+species)
+		if game._fauna_walk_frame(species,2,false)!=0:
+			failures+=1
+			push_error("Quadro de repouso invalido: "+species)
+	for cycle in [2,3]:
+		for group in [w.wildlife,w.beasts]:
+			for animal in group:
+				game.visual_motion[int(animal["id"])]= {"moving":true,"phase":float(cycle)*PI/2.0,"face":1.0}
+		await _capture("06-fauna-passo-"+str(cycle),Vector2(10,7.5),1.45)
 	w.wildlife.clear()
 	w.beasts.clear()
 	w.speed=0.0
