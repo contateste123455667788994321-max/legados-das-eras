@@ -274,7 +274,7 @@ func _survivor() -> void:
 	var w = _new_world(80)
 	_assert(not w.predators, "Sobrevivente: animais perigosos comecam desligados")
 	w.toggle_predators()
-	_assert(w.predators and w.beasts.size() == 8, "Sobrevivente: predadores so aparecem quando ativados")
+	_assert(w.predators and w.beasts.size() == 11, "Sobrevivente: predadores so aparecem quando ativados")
 	var beast: Dictionary = w.beasts[0]
 	var id: int = int(beast["id"])
 	_assert(not w.get_beast(id).is_empty(), "Sobrevivente: animais mantem identidade")
