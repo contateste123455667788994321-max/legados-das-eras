@@ -150,14 +150,14 @@ func _run_tests() -> void:
 	_check(swim_world.water_depth(Vector2(8,8))==0,"Ponte permite caminhada")
 	swim_world.trees.clear()
 	swim_world._plant_tree(5,5,true)
-	var stump:Dictionary=swim_world.trees["5:5"]
-	stump["state"]="stump"
-	stump["stump_until"]=swim_world.day+1.0
+	var old_stump:Dictionary=swim_world.trees["5:5"]
+	old_stump["state"]="stump"
 	swim_world._update_trees(0.1)
-	_check(swim_world.trees.has("5:5"),"Toco permanece durante prazo")
-	swim_world.day+=2.0
-	swim_world._update_trees(0.1)
-	_check(not swim_world.trees.has("5:5"),"Toco desaparece apos prazo")
+	_check(not swim_world.trees.has("5:5"),"Toco de save antigo desaparece imediatamente")
+	swim_world._plant_tree(5,5,true)
+	swim_world.trees["5:5"]["state"]="falling"
+	swim_world._update_trees(1.2)
+	_check(not swim_world.trees.has("5:5"),"Arvore cortada some apos animacao de queda")
 	world.sound_events.clear()
 	world.sound_event("wood",Vector2(5,5))
 	_check(world.sound_events.size()==1 and str(world.sound_events[0]["kind"])=="wood","Eventos sonoros sem alterar simulacao")
