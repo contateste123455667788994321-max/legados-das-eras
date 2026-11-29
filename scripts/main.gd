@@ -3092,7 +3092,8 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	var cycle:int=int(fposmod(phase,TAU)/TAU*4)
 	# Os demais quadros da tartaruga no atlas trocam a paleta verde por vermelho.
 	# Preservar o quadro verde aprovado ate haver quadros corrigidos, sem alterar a skin.
-	var frame:int=0 if species=="turtle" else (cycle if moving else 0)
+	# Morcego pousado usa somente a pose de repouso; quadros de asas sao exclusivos do voo.
+	var frame:int=0 if species in ["turtle","bat"] else (cycle if moving else 0)
 	var height:float=float(animal.get("flight_height",0))
 	if species in ["deer","cow","cat","bear","chicken","heron"] and moving:
 		frame=[0,1,2,1][cycle]
@@ -3105,7 +3106,7 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	if depth>0:
 		_draw_water_actor(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
 		return
-	if species!="turtle" and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
+	if species not in ["turtle","bat"] and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
 		frame=3 if int(world.swamp_clock*1.8)%2==0 else 0
 	var bounce:float=absf(sin(phase))*s*0.06 if moving and species in ["frog","rabbit","snow_hare"] else 0.0
 	# Manter animacao e remover halo escuro artificial sob os animais.
