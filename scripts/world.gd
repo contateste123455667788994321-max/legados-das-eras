@@ -349,8 +349,8 @@ func start_construction(town_id: int, kind: String) -> bool:
 		return false
 	if kind=="upgrade" and upgrade_index(town)<0: return false
 	if kind=="palisade" and next_palisade(town).is_empty(): return false
-	if kind=="castle" and (int(town["level"])<4 or castle_level(town)>=3 or not bool(town.get("forge",false))):
-		news="Castelo de pedra final exige era 4 e forja."
+	if kind=="castle" and (int(town["level"])<4 or castle_level(town)!=2 or not bool(town.get("forge",false))):
+		news="Castelo de pedra final exige castelo nivel 2, era 4 e forja."
 		return false
 	if kind=="tribal_castle" and (castle_level(town)>0 or int(town.get("houses",0))<3 or active_population(town_id)<8):
 		news="Fortificacao tribal exige tres casas e oito moradores."
@@ -396,7 +396,10 @@ func progress_construction(town: Dictionary, dt: float) -> void:
 	if helpers==0: return
 	var required:Dictionary=site["required"]
 	var delivered:Dictionary=site["delivered"]
-	var fraction:float=(float(delivered["wood"])+float(delivered["stone"]))/maxf(1.0,float(required["wood"])+float(required["stone"]))
+	# Castelos so comecam a ser erguidos depois de receber todos os materiais.
+	if str(site["kind"]) in ["tribal_castle","castle_upgrade","castle"]:
+		if float(delivered["wood"])+0.001<float(required["wood"]) or float(delivered["stone"])+0.001<float(required["stone"]): return
+	var fraction:float=clampf((float(delivered["wood"])+float(delivered["stone"]))/maxf(1.0,float(required["wood"])+float(required["stone"])),0.0,1.0)
 	var old_progress:float=float(site["progress"])
 	site["progress"]=minf(float(site["duration"])*fraction,old_progress+dt*(1.0+minf(float(helpers)*0.35,0.9)))
 	if floori(old_progress/2.0)<floori(float(site["progress"])/2.0): sound_at("build",site)
@@ -2196,7 +2199,22 @@ func _update_swamp(dt:float,controlled_id:int=0) -> void:
 		if p.distance_to(cauldron)<=1.6:
 			witch["health"]=minf(float(witch.get("max_health",500.0)),float(witch["health"])+2.0*dt)
 		var target:Dictionary=_swamp_human(p,7.0)
-		if float(witch.get("summon_anim",0))>0:
+		var max_health:float=float(witch.get("max_health",500.0))
+		if float(witch["health"])<max_health*0.70: witch["recovering"]=true
+		if float(witch["health"])>=max_health: witch["recovering"]=false
+		var recovering:bool=bool(witch.get("recovering",false))
+		if recovering and float(witch.get("summon_anim",0))<=0:
+			witch["tx"]=cauldron.x
+			witch["ty"]=cauldron.y
+			if p.distance_to(cauldron)>1.1:
+				witch["state"]="Voltando ao caldeirao"
+				var retreat:=p.move_toward(cauldron,dt*0.32)
+				if _witch_ground(retreat):
+					witch["x"]=retreat.x
+					witch["y"]=retreat.y
+			else:
+				witch["state"]="Recuperando vida"
+		elif float(witch.get("summon_anim",0))>0:
 			var previous:float=float(witch["summon_anim"])
 			witch["summon_anim"]=maxf(0,previous-dt)
 			witch["state"]="Invocando aranhas"
@@ -2209,11 +2227,7 @@ func _update_swamp(dt:float,controlled_id:int=0) -> void:
 			witch["state"]="Lancando magia"
 		elif target.is_empty():
 			witch["state"]="Vigiando"
-			if float(witch["health"])<float(witch.get("max_health",500.0))*0.70 and p.distance_to(cauldron)>1.1:
-				witch["tx"]=cauldron.x
-				witch["ty"]=cauldron.y
-				witch["state"]="Voltando ao caldeirao"
-			elif float(witch["wander"])<=0:
+			if float(witch["wander"])<=0:
 				var q:Vector2=_swamp_target(cauldron,2.0)
 				witch["tx"]=q.x
 				witch["ty"]=q.y
@@ -2222,7 +2236,7 @@ func _update_swamp(dt:float,controlled_id:int=0) -> void:
 			if _witch_ground(n):
 				witch["x"]=n.x
 				witch["y"]=n.y
-		if not target.is_empty() and float(witch["summon"])<=0 and float(witch.get("summon_anim",0))<=0 and swamp_spiders.size()<=2:
+		if not recovering and not target.is_empty() and float(witch["summon"])<=0 and float(witch.get("summon_anim",0))<=0 and swamp_spiders.size()<=2:
 			witch["summon"]=18.0
 			witch["summon_anim"]=1.2
 			witch["state"]="Invocando aranhas"
