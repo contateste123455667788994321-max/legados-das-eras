@@ -22,6 +22,8 @@ var controlled_id := 0
 var map_offset := Vector2.ZERO
 var zoom := 1.05
 var visual_motion:Dictionary={}
+var witch_visual:Dictionary={}
+var _witch_walk_art:Texture2D
 var update_restarting:bool=false
 var update_previous_speed:float=1.0
 var home_open:bool=false
@@ -425,14 +427,16 @@ func _draw_landscape() -> void:
 					if k%7==0: draw_rect(Rect2(q-Vector2(0,ss),Vector2(ss,ss)),Color("#ead0a5"))
 			elif kind == "swamp":
 				# Brejo limpo: apenas juncos grandes nas margens, sem folhinhas soltas.
-				if seed%9==0 and world.water_depth(Vector2(x,y)+Vector2(0.45,0.0))>0.0:
+				if seed%6==0 and world.water_depth(Vector2(x,y)+Vector2(0.45,0.0))>0.0:
 					_draw_landscape_object("swamp_reeds",pos,side*0.82)
 				if seed%13==0: _draw_mosquitoes(pos,seed,side)
+				if seed%11==0 and world.water_depth(Vector2(x,y)+Vector2(0.45,0.0))<=0.0:
+					_draw_landscape_object("swamp_mushrooms",pos,side*0.34)
 			elif kind == "mountain":
 				if seed%3!=0: _draw_landscape_object("rock", pos, side*(0.7+float(seed%5)*0.14))
 			elif kind == "sand":
 				_draw_ground_details(kind,pos,side,seed)
-				if seed%4==0: _draw_landscape_object("cactus",pos,side*0.66)
+				if seed%4==0: _draw_landscape_object("cactus",pos,side*(0.62+float(seed%5)*0.08))
 			elif kind == "snow":
 				_draw_ground_details(kind,pos,side,seed)
 
@@ -600,7 +604,7 @@ func _draw() -> void:
 		if not bool(b["alive"]):
 			continue
 		var center := _world_to_screen(Vector2(float(b["x"]) + 0.5, float(b["y"]) + 0.5))
-		if not MAP_AREA.grow(40.0*zoom).has_point(center): continue
+		if not MAP_AREA.grow(60.0*zoom).has_point(center): continue
 		var key:String=str({"Urso":"bear","Javaporco":"bear","Urso-pardo":"bear_brown","Urso-negro":"bear_black","Urso-polar":"bear_polar"}.get(str(b["species"]),"wolf"))
 		scene_depth.append({"y":center.y,"kind":"beast","p":center,"actor":b,"key":key})
 		if int(b["id"]) == selected_beast_id and MAP_AREA.grow(-18.0*zoom).has_point(center):
@@ -2324,8 +2328,18 @@ func _draw_swamp_creatures() -> void:
 		var p:Vector2=_world_to_screen(Vector2(float(witch["x"])+0.5,float(witch["y"])+0.5))
 		var summon:float=float(witch.get("summon_anim",0))
 		var lift:float=clampf(minf((1.2-summon)/0.30,summon/0.30),0,1) if summon>0 else 0.0
-		var pose:int=2 if lift>=0.65 else (1 if lift>0.15 else 0)
-		_draw_walk_sprite(WITCH_APPROVED,Rect2(pose*64,0,64,64),p,43.0*zoom,1.0,0.0,false,0.0)
+		var face:float=float(witch_visual.get("face",1.0))
+		var phase:float=float(witch_visual.get("phase",0.0))
+		var walking:bool=bool(witch_visual.get("moving",false)) and world.speed>0
+		var casting:bool=str(witch.get("state",""))=="Lancando magia" and float(witch.get("cast",0.0))>4.0
+		if lift>0.15 or casting:
+			# Usar a pose limpa de invocacao; o quadro antigo 1 contem pixels estranhos.
+			_draw_walk_sprite(WITCH_APPROVED,Rect2(128,0,64,64),p,43.0*zoom,face,phase,false,0.0)
+		elif walking and _witch_walk_art!=null:
+			var step:int=int(fposmod(phase,TAU)/TAU*4.0)
+			_draw_walk_sprite(_witch_walk_art,Rect2(step*64,0,64,64),p,43.0*zoom,face,phase,false,absf(sin(phase))*1.4*zoom)
+		else:
+			_draw_walk_sprite(WITCH_APPROVED,Rect2(0,0,64,64),p,43.0*zoom,face,0.0,false,0.0)
 		if MAP_AREA.grow(-30*zoom).has_point(p):
 			var bar:=Rect2(p+Vector2(-16,-37)*zoom,Vector2(32,4)*zoom)
 			draw_rect(bar,Color("#2a202d"))
@@ -2516,6 +2530,19 @@ func _track_visual_motion(delta:float) -> void:
 			state["phase"]=fposmod(float(state["phase"])+minf(moved.length()*gait,delta*7.0),TAU)
 			state["pos"]=pos
 			visual_motion[id]=state
+	var witch:Dictionary=world.swamp_witch
+	if not bool(witch.get("alive",false)):
+		witch_visual.clear()
+		return
+	var witch_pos:=Vector2(float(witch["x"]),float(witch["y"]))
+	var previous_witch:Vector2=witch_visual.get("pos",witch_pos)
+	var movement:=witch_pos-previous_witch
+	var walking:bool=movement.length()>0.00001 and movement.length()<2.0 and world.speed>0
+	witch_visual["moving"]=walking
+	witch_visual["pos"]=witch_pos
+	if walking:
+		if absf(movement.x)>0.00001: witch_visual["face"]=-1.0 if movement.x<0.0 else 1.0
+		witch_visual["phase"]=fposmod(float(witch_visual.get("phase",0.0))+minf(delta*8.0,movement.length()*23.0),TAU)
 
 func _contact_shadow(p:Vector2,rx:float,ry:float) -> void:
 	if not MAP_AREA.grow(-rx).has_point(p): return
@@ -2550,9 +2577,9 @@ func _draw_animated_beast(b:Dictionary,p:Vector2,key:String) -> void:
 		var motion:Dictionary=visual_motion.get(int(b["id"]),{})
 		var phase:float=float(motion.get("phase",0))
 		var moving:bool=bool(motion.get("moving",false)) and world.speed>0
-		var frame:int=([0,1,2,1][int(fposmod(phase,TAU)/TAU*4)] if moving else 0)
+		var frame:int=(int(fposmod(phase,TAU)/TAU*4.0) if moving else 0)
 		var face:float=float(motion.get("face",1.0))
-		var size:float=zoom*(37.0 if key!="bear_black" else 34.0)
+		var size:float=zoom*(56.0 if key=="bear_polar" else (51.0 if key=="bear_brown" else 48.0))
 		var source:=Rect2(frame*64,0,64,64)
 		var depth:float=world.water_depth(Vector2(float(b["x"]),float(b["y"])))
 		if depth>0:
@@ -2624,9 +2651,8 @@ func _draw_building_art(p:Vector2,size:float,stage:int,biome:String) -> void:
 		var cap_columns:Array=[Vector2i(66,67),Vector2i(64,63),Vector2i(66,65),Vector2i(65,65)]
 		var cap_y:float=float(cap_rows[row][stage])
 		var cap_x:float=float(cap_columns[row][stage])
-		# Sobrepor um pixel na emenda para evitar fresta causada por filtragem subpixel.
-		_draw_building_piece(dest,source.position,Rect2(0,0,58,cap_y+1.0))
-		_draw_building_piece(dest,source.position,Rect2(0,cap_y,96,96-cap_y))
+		# O atlas limpo remove a fumaca estatica; desenhar uma unica peca elimina a emenda.
+		_draw_building_piece(dest,source.position,Rect2(0,0,96,96))
 		_draw_house_smoke(dest.position+Vector2(cap_x,cap_y)*size/96.0,size,p)
 	else:
 		_draw_building_piece(dest,source.position,Rect2(0,0,96,96))
@@ -3221,6 +3247,19 @@ var _clean_fauna:Texture2D
 var _clean_buildings:Texture2D
 
 func _prepare_clean_art() -> void:
+	# Gerar passada da bruxa a partir da arte aprovada, sem duplicar a silhueta.
+	var witch_img:Image=WITCH_APPROVED.get_image()
+	if witch_img!=null and (not witch_img.is_compressed() or witch_img.decompress()==OK):
+		witch_img.convert(Image.FORMAT_RGBA8)
+		var walk:=Image.create(256,64,false,Image.FORMAT_RGBA8)
+		walk.fill(Color.TRANSPARENT)
+		for frame in range(4):
+			for y in range(64):
+				var sway:int=roundi(sin(float(frame)*TAU/4.0)*clampf((float(y)-34.0)/14.0,0.0,1.0)*3.0)
+				for x in range(64):
+					var to_x:int=x+sway
+					if to_x>=0 and to_x<64: walk.set_pixel(frame*64+to_x,y,witch_img.get_pixel(x,y))
+		_witch_walk_art=ImageTexture.create_from_image(walk)
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
 		animals.convert(Image.FORMAT_RGBA8)
@@ -3270,4 +3309,11 @@ func _prepare_clean_art() -> void:
 					var below:Color=original.get_pixelv(p+Vector2i(0,1))
 					if left.a>0.95 and right.a>0.95 and above.a>0.95 and below.a>0.95:
 						houses.set_pixelv(p,above.lerp(below,0.5))
+		# Apagar somente a fumaca acima da chamine; nao cortar a textura ao renderizar.
+		var smoke_rows:Array=[Vector2i(33,33),Vector2i(30,30),Vector2i(30,31),Vector2i(27,27)]
+		for row in range(4):
+			for stage in range(2):
+				for y in range(smoke_rows[row][stage]):
+					for x in range(58,96):
+						houses.set_pixel(stage*96+x,row*96+y,Color.TRANSPARENT)
 		_clean_buildings=ImageTexture.create_from_image(houses)
