@@ -846,8 +846,7 @@ func cut_tree(actor: Dictionary, x: int,y: int) -> bool:
 	_mark_action(actor,"chopping",1.2)
 	tree["state"]="falling"
 	tree["fall"]=0.0
-	tree["regrow"]=day+rng.randf_range(50.0,100.0)
-	tree["stump_until"]=tree["regrow"]
+	# Ao cair, a arvore sai do terreno; mudas novas nascem pela ecologia.
 	actor["wood"]=int(actor.get("wood",0))+3
 	if resource_drops.size()<180:
 		resource_drops.append({"id":new_id(),"source":-1,"x":float(x),"y":float(y),"items":{"fiber":2},"remaining":180.0})
@@ -864,19 +863,13 @@ func _update_trees(dt: float) -> void:
 			"falling":
 				tree["fall"]=minf(1.0,float(tree["fall"])+dt/1.1)
 				if float(tree["fall"])>=1.0:
-					tree["state"]="stump"
-					tree_revision+=1
-			"stump":
-				# Saves antigos tinham prazo curto: preservar o toco ate o prazo de regeneracao.
-				var regrow_at:float=float(tree.get("regrow",0.0))
-				if regrow_at>0.0:
-					tree["stump_until"]=maxf(float(tree.get("stump_until",0.0)),regrow_at)
-				elif not tree.has("stump_until"):
-					tree["stump_until"]=day+50.0
-				if day>=float(tree["stump_until"]):
-					# O toco desaparece; novas mudas surgem pela ecologia, nao do tronco cortado.
+					# Nada de toco residual: liberar o solo imediatamente apos a queda.
 					trees.erase(key)
 					tree_revision+=1
+			"stump":
+				# Migracao de mundos antigos: remover tocos que ja existiam no save.
+				trees.erase(key)
+				tree_revision+=1
 	if day>=next_seed_day:
 		next_seed_day=day+15.0
 		for attempt in range(18):
