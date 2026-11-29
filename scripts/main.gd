@@ -3194,7 +3194,8 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	# Os demais quadros da tartaruga no atlas trocam a paleta verde por vermelho.
 	# Preservar o quadro verde aprovado ate haver quadros corrigidos, sem alterar a skin.
 	# Morcego pousado usa somente a pose de repouso; quadros de asas sao exclusivos do voo.
-	var frame:int=0 if species in ["turtle","bat"] else (cycle if moving else 0)
+	# Camelo: manter o quadro aprovado fixo para evitar variacao aparente de tamanho entre quadros do atlas.
+	var frame:int=0 if species in ["turtle","bat","camel"] else (cycle if moving else 0)
 	var height:float=float(animal.get("flight_height",0))
 	if species in ["deer","cow","cat","bear","chicken","heron"] and moving:
 		frame=[0,1,2,1][cycle]
