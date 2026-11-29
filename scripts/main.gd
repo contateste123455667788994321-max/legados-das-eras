@@ -137,6 +137,7 @@ func _notification(what: int) -> void:
 			world.save_world()
 
 func _load_art() -> void:
+	_prepare_clean_art()
 	for tile in ["grass", "water", "sand", "forest", "snow", "mountain", "grass_autumn", "forest_autumn", "grass_spring"]:
 		var texture: Resource = load("res://assets/terrain/" + tile + ".svg")
 		if texture is Texture2D:
@@ -1871,7 +1872,7 @@ func _show_forge(town:Dictionary) -> void:
 	var tabs:=TabContainer.new()
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	root.add_child(tabs)
-	var groups:Dictionary={"Armas":["club","wood_spear","spear","bow","iron_spear","sword","steel_sword","halberd","wood_shield","iron_shield"],"Armaduras":["tribal_armor","leather_armor","iron_armor","steel_armor"],"Especiais":["witch_staff_recipe","golem_axe","frost_sword","golem_armor","frost_armor"],"Estoque":[]}
+	var groups:Dictionary={"Armas":["club","wood_spear","spear","bow","stone_sword","iron_spear","sword","iron_axe","reinforced_bow","halberd","war_axe","crossbow","steel_sword"],"Escudos":["wood_shield","iron_shield"],"Armaduras":["tribal_armor","leather_armor","iron_armor","steel_armor"],"Especiais":["witch_staff_recipe","golem_axe","frost_sword","golem_armor","frost_armor"],"Estoque":[]}
 	var buttons:Dictionary={}
 	var stock_list:=Label.new()
 	for title in groups:
@@ -1968,6 +1969,14 @@ func _show_inventory() -> void:
 			stock.text = "Estoque da aldeia (separado da mochila)\nMadeira: %d   Comida: %d   Agua: %d" % [int(town.get("wood", 0)), int(town.get("food", 0)), int(town.get("water", 0))]
 			content.add_child(stock)
 			if actor.has("age") and float(actor["age"])>=16:
+				var auto:=Button.new()
+				auto.text="Voltar ao equipamento automático"
+				auto.pressed.connect(func() -> void:
+					actor["manual_armor"]=false
+					actor["manual_weapon"]=false
+					world.save_world()
+				)
+				content.add_child(auto)
 				for category in ["weapon","armor"]:
 					var equip:=OptionButton.new()
 					var slot:String=category+"_kind"
@@ -2202,7 +2211,7 @@ const HELD_ATLAS := preload("res://assets/landscape/held_items.png")
 const HELD_ITEM_TILE := {"wood_spear":0, "spear":1, "iron_spear":2, "sword":3, "steel_sword":4, "bow":5, "club":6, "wood_shield":7, "iron_shield":8, "pickaxe":9, "iron_pickaxe":10, "hoe":11, "axe":12, "rod":13}
 
 func _draw_held_item(kind: String, hand: Vector2, scale_px: float, face: float, angle: float, grip_height: int = 22) -> void:
-	var base_kind:String=str({"halberd":"iron_spear","golem_axe":"axe","frost_sword":"steel_sword"}.get(kind,kind))
+	var base_kind:String=str({"halberd":"iron_spear","golem_axe":"axe","frost_sword":"steel_sword","stone_sword":"sword","iron_axe":"axe","war_axe":"axe","reinforced_bow":"bow","crossbow":"bow"}.get(kind,kind))
 	if not HELD_ITEM_TILE.has(base_kind): return
 	var tile := int(HELD_ITEM_TILE[base_kind])
 	var source := Rect2(tile % 8 * 24, floori(tile / 8.0) * 32, 24, 32)
@@ -2417,7 +2426,7 @@ func _card_portrait(subject: Dictionary, human: bool) -> Texture2D:
 	var row := ANIMAL_ROWS.find(species)
 	if row < 0: return null
 	var portrait := AtlasTexture.new()
-	portrait.atlas = FAUNA_APPROVED
+	portrait.atlas = _clean_fauna if _clean_fauna!=null else FAUNA_APPROVED
 	portrait.region = Rect2(0,row*48,48,48)
 	return portrait
 
@@ -2626,7 +2635,7 @@ func _draw_building_piece(dest:Rect2,source_origin:Vector2,local:Rect2) -> void:
 	var piece:=Rect2(dest.position+local.position*scale_factor,local.size*scale_factor)
 	var clipped:=piece.intersection(MAP_AREA)
 	if clipped.has_area():
-		draw_texture_rect_region(BUILDINGS_APPROVED,clipped,Rect2(source_origin+local.position+(clipped.position-piece.position)/scale_factor,clipped.size/scale_factor))
+		draw_texture_rect_region(_clean_buildings if _clean_buildings!=null else BUILDINGS_APPROVED,clipped,Rect2(source_origin+local.position+(clipped.position-piece.position)/scale_factor,clipped.size/scale_factor))
 
 func _draw_house_smoke(chimney:Vector2,size:float,anchor:Vector2) -> void:
 	if not MAP_AREA.grow(size*0.5).has_point(chimney): return
@@ -3191,15 +3200,72 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 		frame=[0,1,2,1][cycle]
 	if height>0.01:
 		frame=1+int(world.swamp_clock*(7.0 if species=="bat" else 4.5))%3
-		_draw_walk_sprite(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
+		_draw_walk_sprite(_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
 		return
 	var depth:float=world.water_depth(Vector2(float(animal["x"]),float(animal["y"])))
 	if depth>0:
-		_draw_water_actor(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
+		_draw_water_actor(_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
 		return
 	if species not in ["turtle","bat"] and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
 		frame=3 if int(world.swamp_clock*1.8)%2==0 else 0
 	var bounce:float=absf(sin(phase))*s*0.06 if moving and species in ["frog","rabbit","snow_hare"] else 0.0
 	# Manter animacao e remover halo escuro artificial sob os animais.
-	_draw_walk_sprite(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,phase,false,bounce)
+	_draw_walk_sprite(_clean_fauna if _clean_fauna!=null else FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,phase,false,bounce)
 
+
+
+# Limpeza localizada: nao altera os PNG originais nem a silhueta principal.
+var _clean_fauna:Texture2D
+var _clean_buildings:Texture2D
+
+func _prepare_clean_art() -> void:
+	var animals:Image=FAUNA_APPROVED.get_image()
+	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
+		animals.convert(Image.FORMAT_RGBA8)
+		for row in range(floori(animals.get_height()/48.0)):
+			for col in range(floori(animals.get_width()/48.0)):
+				var origin:=Vector2i(col*48,row*48)
+				var visited:Dictionary={}
+				for y in range(48):
+					for x in range(48):
+						var start:=Vector2i(x,y)
+						if visited.has(start): continue
+						visited[start]=true
+						if animals.get_pixelv(origin+start).a<0.1: continue
+						var pixels:Array[Vector2i]=[start]
+						var cursor:int=0
+						var grassy:int=0
+						var low:int=48
+						while cursor<pixels.size():
+							var pos:Vector2i=pixels[cursor]
+							cursor+=1
+							var pixel:Color=animals.get_pixelv(origin+pos)
+							low=mini(low,pos.y)
+							if pixel.h>=0.13 and pixel.h<=0.40 and pixel.s>=0.30: grassy+=1
+							for dy in range(-1,2):
+								for dx in range(-1,2):
+									var q:Vector2i=pos+Vector2i(dx,dy)
+									if q.x<0 or q.y<0 or q.x>=48 or q.y>=48 or visited.has(q): continue
+									visited[q]=true
+									if animals.get_pixelv(origin+q).a>=0.1: pixels.append(q)
+						# So ilhas pequenas de vegetacao separadas do corpo, junto aos pes.
+						if low>=33 and pixels.size()<=45 and grassy>=pixels.size()*0.8:
+							for pos in pixels: animals.set_pixelv(origin+pos,Color.TRANSPARENT)
+		_clean_fauna=ImageTexture.create_from_image(animals)
+	var houses:Image=BUILDINGS_APPROVED.get_image()
+	if houses!=null and (not houses.is_compressed() or houses.decompress()==OK):
+		houses.convert(Image.FORMAT_RGBA8)
+		var original:Image=houses.duplicate()
+		# Apenas microfrestas transparentes cercadas por parede e telhado na casa Nv1.
+		for row in range(4):
+			for y in range(49,73):
+				for x in range(19,77):
+					var p:=Vector2i(x,row*96+y)
+					if original.get_pixelv(p).a>=0.1: continue
+					var left:Color=original.get_pixelv(p+Vector2i(-1,0))
+					var right:Color=original.get_pixelv(p+Vector2i(1,0))
+					var above:Color=original.get_pixelv(p+Vector2i(0,-1))
+					var below:Color=original.get_pixelv(p+Vector2i(0,1))
+					if left.a>0.95 and right.a>0.95 and above.a>0.95 and below.a>0.95:
+						houses.set_pixelv(p,above.lerp(below,0.5))
+		_clean_buildings=ImageTexture.create_from_image(houses)
