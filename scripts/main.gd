@@ -738,7 +738,7 @@ func _draw_territory_borders() -> void:
 		var town:Dictionary=world.get_town(int(cells[cell]))
 		if town.is_empty(): continue
 		var realm:int=world.kingdom_id(town)
-		var color:Color=palette[posmod(realm,palette.size())]
+		var color:Color=KINGDOM_CLOTH[world.flag_index(town)].lightened(0.25)
 		var p:Vector2=(Vector2(cell)*grid)+Vector2(0.5,0.5)
 		var corners:Array[Vector2]=[p,p+Vector2(grid,0),p+Vector2(grid,grid),p+Vector2(0,grid)]
 		var offsets:Array[Vector2i]=[Vector2i(0,-1),Vector2i(1,0),Vector2i(0,1),Vector2i(-1,0)]
@@ -1007,9 +1007,9 @@ func _human_row(person: Dictionary) -> int:
 	if stage < 2:
 		return first_row + 2
 	var job := str(person.get("profession", ""))
-	if job == "Governante":
+	if job == "Governante" and int(person.get("armor",0))==0:
 		return first_row + 11
-	if world.is_military(person):
+	if world.is_military(person) or int(person.get("armor",0))>0:
 		var armor := clampi(int(person.get("armor", 0)), 0, 4)
 		var tier := 0
 		if armor > 0:
@@ -1028,21 +1028,21 @@ func _human_source(person: Dictionary, pose: int = 0) -> Rect2:
 	return Rect2((identity * HUMAN_POSES + pose) * HUMAN_CELL, _human_row(person) * HUMAN_CELL, HUMAN_CELL, HUMAN_CELL)
 
 # A arte original permanece intacta. Cache por quadro e cor, sem substituir atlas.
-const KINGDOM_CLOTH:Array[Color]=[Color("#272b2d"),Color("#456a9b"),Color("#963d37"),Color("#53714b"),Color("#765c92"),Color("#93733e")]
+const KINGDOM_CLOTH:Array[Color]=[Color("#272b2d"),Color("#456a9b"),Color("#963d37"),Color("#53714b"),Color("#765c92"),Color("#93733e"),Color("#c08b39"),Color("#b16085")]
 var kingdom_cloth_cache:Dictionary={}
 var kingdom_source_image:Image
 
 func _kingdom_cloth_index(person:Dictionary) -> int:
 	var town:Dictionary=world.get_town(int(person.get("town",0)))
 	if town.is_empty(): return -1
-	return posmod(world.kingdom_id(town),KINGDOM_CLOTH.size())
+	return world.flag_index(town)
 
 func _kingdom_human_frame(person:Dictionary,pose:int) -> Dictionary:
 	var atlas:Texture2D=landscape_objects["habitantes"]
 	var source:Rect2=_human_source(person,pose)
 	var index:int=_kingdom_cloth_index(person)
 	# Quedas e armaduras completas ficam intocadas: sem mascara de tecido aprovada.
-	if index<0 or pose>=8 or (world.is_military(person) and int(person.get("armor",0))>0):
+	if index<0 or pose>=8:
 		return {"atlas":atlas,"source":source}
 	var key:String="%d:%d:%d"%[index,int(source.position.x),int(source.position.y)]
 	if kingdom_cloth_cache.has(key):
@@ -1725,6 +1725,7 @@ func _show_options() -> void:
 	popup.add_item("Construir casas / fazendas", 5)
 	popup.add_item("Controlar personagem / Soltar", 11)
 	popup.add_item("Inventario do personagem", 12)
+	popup.add_item("Forja e equipamentos", 19)
 	popup.add_separator()
 	popup.add_item("Ver biomas", 10)
 	popup.add_item("Ciclo da vida e evolucao", 13)
@@ -1768,6 +1769,7 @@ func _show_options() -> void:
 			16: _open_home(true)
 			17: _confirm_world_action(world.save_path,world.world_name,true)
 			18: _confirm_world_action(world.save_path,world.world_name,false)
+			19: _show_forge(world.get_town(_preferred_town_id()))
 		popup.queue_free()
 	)
 	add_child(popup)
@@ -1857,6 +1859,75 @@ func _character_action() -> void:
 	world.save_world()
 	_refresh_ui()
 
+func _show_forge(town:Dictionary) -> void:
+	if town.is_empty(): return
+	var dialog:=AcceptDialog.new()
+	dialog.title="Forja — "+str(town["name"])
+	dialog.ok_button_text="Fechar"
+	var root:=VBoxContainer.new()
+	root.custom_minimum_size=Vector2(540,410)
+	var stock:=Label.new()
+	root.add_child(stock)
+	var tabs:=TabContainer.new()
+	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	root.add_child(tabs)
+	var groups:Dictionary={"Armas":["club","wood_spear","spear","bow","iron_spear","sword","steel_sword","halberd","wood_shield","iron_shield"],"Armaduras":["tribal_armor","leather_armor","iron_armor","steel_armor"],"Especiais":["witch_staff_recipe","golem_axe","frost_sword","golem_armor","frost_armor"],"Estoque":[]}
+	var buttons:Dictionary={}
+	var stock_list:=Label.new()
+	for title in groups:
+		var scroll:=ScrollContainer.new()
+		scroll.name=title
+		scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		tabs.add_child(scroll)
+		var list:=VBoxContainer.new()
+		list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		scroll.add_child(list)
+		if title=="Estoque":
+			list.add_child(stock_list)
+			continue
+		for item in groups[title]:
+			var row:=HBoxContainer.new()
+			list.add_child(row)
+			var info:=Label.new()
+			info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			var costs:Array[String]=[]
+			for material in World.CRAFT_RECIPES[item]:
+				costs.append(str(World.CRAFT_RECIPES[item][material])+" "+str(World.RESOURCE_NAMES[material]))
+			info.text=str(World.RESOURCE_NAMES[item])+"\n"+", ".join(costs)
+			info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			row.add_child(info)
+			var button:=Button.new()
+			button.text="Fabricar"
+			button.custom_minimum_size=Vector2(104,44)
+			row.add_child(button)
+			buttons[item]=button
+			button.pressed.connect(func() -> void:
+				if world.craft_allowed(town,item) and str(town.get("requested_craft","")).is_empty():
+					town["requested_craft"]=item
+					world.save_world()
+			)
+	var refresh:=func() -> void:
+		var job:Dictionary=town.get("craft_job",{})
+		var pending:String=str(town.get("requested_craft",""))
+		stock.text="Madeira: %d  |  Ferro: %d\n%s" % [int(town.get("wood",0)),int(town.get("metal",0)),("Produzindo: "+str(World.RESOURCE_NAMES.get(job.get("item",""),"")) if not job.is_empty() else ("Encomenda: "+str(World.RESOURCE_NAMES.get(pending,pending)) if not pending.is_empty() else "Sem encomenda"))]
+		var lines:Array[String]=[]
+		for item in World.RESOURCE_NAMES:
+			if float(town.get(item,0))>0: lines.append(str(World.RESOURCE_NAMES[item])+": "+str(int(town[item])))
+		stock_list.text="\n".join(lines)
+		for item in buttons:
+			buttons[item].disabled=not pending.is_empty() or not world.craft_allowed(town,item)
+	refresh.call()
+	var timer:=Timer.new()
+	timer.wait_time=0.5
+	timer.timeout.connect(refresh)
+	dialog.add_child(root)
+	dialog.add_child(timer)
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(580,470))
+	timer.start()
+
 func _show_inventory() -> void:
 	var actor: Dictionary = world.get_actor(controlled_id)
 	if actor.is_empty() and selected_person_id > 0:
@@ -1896,6 +1967,23 @@ func _show_inventory() -> void:
 			var stock := Label.new()
 			stock.text = "Estoque da aldeia (separado da mochila)\nMadeira: %d   Comida: %d   Agua: %d" % [int(town.get("wood", 0)), int(town.get("food", 0)), int(town.get("water", 0))]
 			content.add_child(stock)
+			if actor.has("age") and float(actor["age"])>=16:
+				for category in ["weapon","armor"]:
+					var equip:=OptionButton.new()
+					var slot:String=category+"_kind"
+					equip.add_item(str(World.RESOURCE_NAMES.get(actor.get(slot,""),"Arma vazia" if category=="weapon" else "Armadura vazia")))
+					var items:Array=[]
+					for item in World.CRAFT_RECIPES:
+						if (World.ARMOR_LEVELS.has(item) if category=="armor" else (World.WEAPON_LEVEL.has(item) or item=="witch_staff_recipe")) and float(town.get(item,0))>=1:
+							items.append(item)
+							equip.add_item(str(World.RESOURCE_NAMES[item]))
+					equip.item_selected.connect(func(index:int) -> void:
+						if index>0 and world.equip_from_stock(town,actor,str(items[index-1]),true):
+							world.save_world()
+							dialog.queue_free()
+							_show_inventory()
+					)
+					content.add_child(equip)
 			var extra:=Label.new()
 			var extra_lines:Array[String]=[]
 			for key in ["meat","hide","croc_hide","feather","bone","shell"]:
@@ -2114,8 +2202,9 @@ const HELD_ATLAS := preload("res://assets/landscape/held_items.png")
 const HELD_ITEM_TILE := {"wood_spear":0, "spear":1, "iron_spear":2, "sword":3, "steel_sword":4, "bow":5, "club":6, "wood_shield":7, "iron_shield":8, "pickaxe":9, "iron_pickaxe":10, "hoe":11, "axe":12, "rod":13}
 
 func _draw_held_item(kind: String, hand: Vector2, scale_px: float, face: float, angle: float, grip_height: int = 22) -> void:
-	if not HELD_ITEM_TILE.has(kind): return
-	var tile := int(HELD_ITEM_TILE[kind])
+	var base_kind:String=str({"halberd":"iron_spear","golem_axe":"axe","frost_sword":"steel_sword"}.get(kind,kind))
+	if not HELD_ITEM_TILE.has(base_kind): return
+	var tile := int(HELD_ITEM_TILE[base_kind])
 	var source := Rect2(tile % 8 * 24, floori(tile / 8.0) * 32, 24, 32)
 	draw_set_transform(hand, angle * face, Vector2(face, 1) * scale_px)
 	draw_texture_rect_region(HELD_ATLAS, Rect2(-12, -grip_height, 24, 32), source)
@@ -2364,6 +2453,9 @@ func _draw_resource_drops() -> void:
 
 func _inspect_building(point:Vector2) -> bool:
 	for town in world.towns:
+		if bool(town.get("forge",false)) and point.distance_to(world.workshop_position(town,"forge"))<=0.85:
+			_show_forge(town)
+			return true
 		var stocks:Dictionary=world.building_stocks(town)
 		for key in stocks.keys():
 			if key=="camp": continue
@@ -3098,7 +3190,6 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	if species in ["deer","cow","cat","bear","chicken","heron"] and moving:
 		frame=[0,1,2,1][cycle]
 	if height>0.01:
-		_contact_shadow(p,s*0.28,s*0.07)
 		frame=1+int(world.swamp_clock*(7.0 if species=="bat" else 4.5))%3
 		_draw_walk_sprite(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p-Vector2(0,height*36*zoom),s,face,phase,false,0.0)
 		return
