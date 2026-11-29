@@ -443,16 +443,13 @@ func _draw_landscape() -> void:
 		var tree_key:String=_natural_tree_key(tree)
 		if tree_key in ["pine","pine_snow"]: s*=1.20
 		var state: String = str(tree["state"])
-		if state == "stump":
-			draw_ellipse_stump(p,s)
-		elif state == "falling":
+		if state == "falling":
 			var key: String = tree_key
 			if not landscape_objects.has(key):
 				landscape_objects[key] = load("res://assets/landscape/"+key+".svg")
 			if landscape_objects.get(key) is Texture2D:
 				_draw_falling_tree_clipped(landscape_objects[key],p,s,float(tree["fall"])*PI*0.5)
-			draw_ellipse_stump(p,s)
-		else:
+		elif state == "live":
 			# Arvores e personagens compartilham a mesma ordenacao pela base.
 			var variation:float=0.91+float(posmod(int(tree["x"])*19+int(tree["y"])*13,9))*0.025
 			scene_depth.append({"y":p.y,"kind":"tree","p":p,"size":s*variation,"key":tree_key})
@@ -3085,7 +3082,9 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	var moving:bool=bool(motion.get("moving",false)) and world.speed>0
 	var face:float=float(motion.get("face",1.0))
 	var cycle:int=int(fposmod(phase,TAU)/TAU*4)
-	var frame:int=cycle if moving else 0
+	# Os demais quadros da tartaruga no atlas trocam a paleta verde por vermelho.
+	# Preservar o quadro verde aprovado ate haver quadros corrigidos, sem alterar a skin.
+	var frame:int=0 if species=="turtle" else (cycle if moving else 0)
 	var height:float=float(animal.get("flight_height",0))
 	if species in ["deer","cow","cat","bear","chicken","heron"] and moving:
 		frame=[0,1,2,1][cycle]
@@ -3098,7 +3097,7 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	if depth>0:
 		_draw_water_actor(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
 		return
-	if not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
+	if species!="turtle" and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
 		frame=3 if int(world.swamp_clock*1.8)%2==0 else 0
 	var bounce:float=absf(sin(phase))*s*0.06 if moving and species in ["frog","rabbit","snow_hare"] else 0.0
 	# Manter animacao e remover halo escuro artificial sob os animais.
