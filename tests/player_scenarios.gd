@@ -175,7 +175,7 @@ func _explorer() -> void:
 	_assert(int(controlled.get("wood", 0)) == previous_wood + 3, "Explorador: coletar madeira realmente altera inventario")
 	_assert(str(game.world.trees["9:9"]["state"]) == "falling", "Explorador: arvore entra em animacao ao cortar")
 	game.world._update_trees(1.2)
-	_assert(str(game.world.trees["9:9"]["state"]) == "stump", "Explorador: arvore cortada vira toco")
+	_assert(not game.world.trees.has("9:9"), "Explorador: arvore some apos animacao, sem toco")
 	game.world.tiles[9][9] = "mountain"
 	var previous_stone: int = int(controlled.get("stone", 0))
 	game._character_action()
