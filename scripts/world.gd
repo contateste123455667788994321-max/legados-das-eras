@@ -146,7 +146,7 @@ func make_town(town_name: String, x: int, y: int, hostile: bool) -> void:
 	var town_id := new_id()
 	var founding_biome: String = str(tiles[y][x])
 	var town := {
-		"id": town_id, "name": town_name, "x": x, "y": y,
+		"id": town_id, "flag_color":rng.randi_range(0,7), "name": town_name, "x": x, "y": y,
 		"hostile": hostile, "leader": 0, "food": 25.0,
 		"wood": 12.0, "knowledge": 0.0, "level": 1,
 		"law": "merito", "water": 18.0,
@@ -1547,7 +1547,7 @@ func strength(p:Dictionary) -> float:
 	return float(p.get("strength",35+posmod(int(p["id"])*37,61)))
 
 func defense(p:Dictionary) -> float:
-	return float([0,2,5,9,14][clampi(int(p.get("armor",0)),0,4)])+(2.0 if bool(p.get("combat_training",false)) else 0.0)+(2.0 if str(p.get("armor_material",""))=="croc_hide" else 0.0)
+	return float([0,2,5,9,14][clampi(int(p.get("armor",0)),0,4)])+(2.0 if bool(p.get("combat_training",false)) else 0.0)+(2.0 if str(p.get("armor_material",""))=="croc_hide" else 0.0)+float({"golem_armor":8,"frost_armor":6}.get(str(p.get("armor_kind","")),0))
 
 func attack_damage(p:Dictionary) -> float:
 	return 2.0+strength(p)*0.05+float([0,2,5,9,14][clampi(int(p.get("weapon",0)),0,4)])+(4.0 if bool(p.get("combat_training",false)) else 0.0)+(2.0 if bool(p.get("feather_arrows",false)) else 0.0)+(6.0 if str(p.get("weapon_kind",""))=="steel_sword" else (3.0 if str(p.get("weapon_kind",""))=="iron_spear" else 0.0))+float({"halberd":4,"golem_axe":12,"frost_sword":14}.get(str(p.get("weapon_kind","")),0))
@@ -1563,6 +1563,11 @@ func army_members(town:Dictionary,include_royal:bool=true) -> Array:
 
 func kingdom_id(town:Dictionary) -> int:
 	return int(town.get("kingdom",town["id"]))
+
+func flag_index(town:Dictionary) -> int:
+	var realm:Dictionary=get_town(kingdom_id(town))
+	if realm.is_empty(): realm=town
+	return posmod(int(realm.get("flag_color",realm["id"])),8)
 
 func army_limit(population:int,eligible:int,era:int) -> int:
 	var limit:int=floori(float(population)*[0.16,0.20,0.25,0.30,0.30][clampi(era-1,0,4)])
@@ -1849,39 +1854,44 @@ func annex_town(attacker:Dictionary,defender:Dictionary) -> void:
 		history.append({"day":int(day),"event":news})
 		town["historical_events"]=history
 
+const ARMOR_LEVELS:Dictionary={"tribal_armor":1,"leather_armor":2,"iron_armor":3,"steel_armor":4,"golem_armor":4,"frost_armor":4}
+const ARMOR_ORDER:Array=["frost_armor","golem_armor","steel_armor","iron_armor","leather_armor","tribal_armor"]
+
+func equip_from_stock(town:Dictionary,p:Dictionary,item:String,manual:bool=false) -> bool:
+	if float(p.get("age",0))<16: return false
+	var armor_item:bool=ARMOR_LEVELS.has(item)
+	if not armor_item and not WEAPON_LEVEL.has(item) and item!="witch_staff_recipe": return false
+	var slot:String="armor_kind" if armor_item else "weapon_kind"
+	if item==str(p.get(slot,"")): return false
+	if float(town.get(item,0))<1: return false
+	if not manual and not take_equipment(town,p,item): return false
+	if manual:
+		town[item]=float(town.get(item,0))-1
+		building_stocks(town)
+	var old:String=str(p.get(slot,""))
+	if RESOURCE_NAMES.has(old): store_resource(town,preferred_storage(town,old,p),old,1)
+	p[slot]=item
+	if armor_item:
+		p["armor"]=int(ARMOR_LEVELS[item])
+		p["armor_material"]=item
+		if manual: p["manual_armor"]=true
+	else:
+		p["witch_staff"]=item=="witch_staff_recipe"
+		p["weapon"]=int(WEAPON_LEVEL.get(item,4))
+		if manual: p["manual_weapon"]=true
+	return true
+
 func equip_worker(town:Dictionary,p:Dictionary) -> void:
 	if float(p["age"])<16: return
 	var era:int=clampi(int(town["level"]),1,4)
 	var is_guard:bool=is_military(p)
 	var is_ruler:bool=int(p["id"])==int(town["leader"])
 	if is_guard or is_ruler:
-		var target:int=era if bool(town.get("forge",false)) else mini(era,2)
-		if target<=2 and float(town.get("wood",0))>=2:
-			if float(town.get("croc_hide",0))>=2 and str(p.get("armor_material",""))!="croc_hide":
-				town["croc_hide"]=float(town["croc_hide"])-2
-				town["wood"]=float(town["wood"])-2
-				p["armor"]=2
-				p["armor_material"]="croc_hide"
-			elif int(p.get("armor",0))<target and float(town.get("hide",0))>=2:
-				town["hide"]=float(town["hide"])-2
-				town["wood"]=float(town["wood"])-2
-				p["armor"]=target
-				p["armor_material"]="hide"
-			elif int(p.get("armor",0))<2 and float(town.get("shell",0))>=2:
-				town["shell"]=float(town["shell"])-2
-				town["wood"]=float(town["wood"])-2
-				p["armor"]=2
-				p["armor_material"]="shell"
-			elif int(p.get("armor",0))==0 and float(town.get("bone",0))>=2:
-				town["bone"]=float(town["bone"])-2
-				town["wood"]=float(town["wood"])-2
-				p["armor"]=1
-				p["armor_material"]="bone"
-		elif target>2 and int(p.get("armor",0))<target and float(town.get("wood",0))>=2 and float(town.get("metal",0))>=4:
-			town["wood"]=float(town["wood"])-2
-			town["metal"]=float(town["metal"])-4
-			p["armor"]=target
-			p["armor_material"]="metal"
+		if not bool(p.get("manual_armor",false)):
+			for item in ARMOR_ORDER:
+				if item==str(p.get("armor_kind","")): break
+				if int(ARMOR_LEVELS[item])<int(p.get("armor",0)): continue
+				if equip_from_stock(town,p,item): break
 		if str(p.get("military_role",""))!="archer":
 			var shield:String=str(p.get("shield_kind",""))
 			for item in ["iron_shield","wood_shield"]:
@@ -1891,7 +1901,7 @@ func equip_worker(town:Dictionary,p:Dictionary) -> void:
 				p["shield_kind"]=item
 				break
 		var kind:String=str(p.get("weapon_kind",""))
-		var desired:Array=ARCHER_WEAPONS if str(p.get("military_role",""))=="archer" else MELEE_WEAPONS
+		var desired:Array=[] if bool(p.get("manual_weapon",false)) else (ARCHER_WEAPONS if str(p.get("military_role",""))=="archer" else MELEE_WEAPONS)
 		for item in desired:
 			if kind==item: break
 			if float(town.get(item,0))<1.0: continue
@@ -2034,7 +2044,7 @@ func spawn_creature(species:String,point:Vector2) -> bool:
 
 func _found_empty_town(p:Vector2) -> Dictionary:
 	var id:int=new_id()
-	var town:Dictionary={"id":id,"name":"Nova tribo "+str(id),"x":int(p.x),"y":int(p.y),"hostile":false,"leader":0,"food":10.0,"wood":0.0,"stone":0.0,"water":8.0,"knowledge":0.0,"level":1,"law":"merito","home_biome":str(tiles[int(p.y)][int(p.x)]),"clothing":0.0,"drought_preparation":false,"houses":0,"house_levels":[],"farms":0,"campfire":false,"oven":false,"forge":false,"crossing":false,"castle":false,"construction":{},"historical_events":[]}
+	var town:Dictionary={"id":id,"flag_color":rng.randi_range(0,7),"name":"Nova tribo "+str(id),"x":int(p.x),"y":int(p.y),"hostile":false,"leader":0,"food":10.0,"wood":0.0,"stone":0.0,"water":8.0,"knowledge":0.0,"level":1,"law":"merito","home_biome":str(tiles[int(p.y)][int(p.x)]),"clothing":0.0,"drought_preparation":false,"houses":0,"house_levels":[],"farms":0,"campfire":false,"oven":false,"forge":false,"crossing":false,"castle":false,"construction":{},"historical_events":[]}
 	towns.append(town)
 	# Novas tribos recebem locais naturais de coleta, nao estruturas prontas.
 	var bank:Dictionary=_nearest_river_bank(p)
@@ -2427,7 +2437,7 @@ func hunt_animal(person:Dictionary,animal:Dictionary) -> bool:
 		collect_nearby_drop(person)
 	return true
 
-const RESOURCE_NAMES:Dictionary={"wood":"Madeira","stone":"Pedra","ore":"Minerio","metal":"Metal","food":"Comida","water":"Agua","fish":"Peixe","meat":"Carne","hide":"Couro","croc_hide":"Couro de crocodilo","feather":"Penas","bone":"Ossos","shell":"Casco","fiber":"Fibra vegetal","cord":"Corda","club":"Bastão","wood_spear":"Lança de madeira","spear":"Lança de pedra","bow":"Arco","sword":"Espada de ferro","steel_sword":"Espada de aço","iron_spear":"Lança de ferro","pickaxe":"Picareta de pedra","iron_pickaxe":"Picareta de ferro","arrows":"Flechas","hoe":"Enxada","axe":"Machado","rod":"Vara de pesca","wood_shield":"Escudo de madeira","iron_shield":"Escudo de ferro","magic_essence":"Essencia magica","bone_mask":"Mascara de osso","stone_core":"Nucleo de pedra","frost_hide":"Couro glacial","frost_fang":"Presa congelada","ice_heart":"Coracao de gelo","halberd":"Alabarda","golem_axe":"Machado do Golem","frost_sword":"Espada Glacial","witch_staff_recipe":"Cajado da Bruxa","golem_armor":"Armadura do Golem","frost_armor":"Armadura Glacial"}
+const RESOURCE_NAMES:Dictionary={"wood":"Madeira","stone":"Pedra","ore":"Minerio","metal":"Metal","food":"Comida","water":"Agua","fish":"Peixe","meat":"Carne","hide":"Couro","croc_hide":"Couro de crocodilo","feather":"Penas","bone":"Ossos","shell":"Casco","fiber":"Fibra vegetal","cord":"Corda","club":"Bastão","wood_spear":"Lança de madeira","spear":"Lança de pedra","bow":"Arco","sword":"Espada de ferro","steel_sword":"Espada de aço","iron_spear":"Lança de ferro","pickaxe":"Picareta de pedra","iron_pickaxe":"Picareta de ferro","arrows":"Flechas","hoe":"Enxada","axe":"Machado","rod":"Vara de pesca","wood_shield":"Escudo de madeira","iron_shield":"Escudo de ferro","magic_essence":"Essencia magica","bone_mask":"Mascara de osso","stone_core":"Nucleo de pedra","frost_hide":"Couro glacial","frost_fang":"Presa congelada","ice_heart":"Coracao de gelo","halberd":"Alabarda","golem_axe":"Machado do Golem","frost_sword":"Espada Glacial","witch_staff_recipe":"Cajado da Bruxa","golem_armor":"Armadura do Golem","frost_armor":"Armadura Glacial","tribal_armor":"Armadura tribal","leather_armor":"Armadura de couro","iron_armor":"Armadura de ferro","steel_armor":"Armadura de aço"}
 
 func animal_loot(species:String) -> Dictionary:
 	match species:
@@ -2585,13 +2595,17 @@ const CRAFT_RECIPES:Dictionary={
 	"frost_sword":{"frost_fang":1,"metal":6,"wood":2},
 	"witch_staff_recipe":{"magic_essence":1,"wood":4,"bone":2},
 	"golem_armor":{"stone_core":1,"metal":10},
-	"frost_armor":{"frost_hide":2,"ice_heart":1,"metal":6}
+	"frost_armor":{"frost_hide":2,"ice_heart":1,"metal":6},
+	"tribal_armor":{"fiber":2,"bone":2},
+	"leather_armor":{"hide":4,"cord":1},
+	"iron_armor":{"metal":6,"hide":2},
+	"steel_armor":{"metal":10,"hide":2}
 }
 
 func craft_allowed(town:Dictionary,item:String) -> bool:
 	if not CRAFT_RECIPES.has(item): return false
-	if item=="steel_sword" and int(town["level"])<4: return false
-	if item in ["metal","sword","steel_sword","iron_spear","iron_pickaxe","iron_shield","halberd","golem_axe","frost_sword","witch_staff_recipe","golem_armor","frost_armor"] and (not bool(town.get("forge",false)) or int(town["level"])<3): return false
+	if item in ["steel_sword","steel_armor"] and int(town["level"])<4: return false
+	if item in ["metal","sword","steel_sword","iron_spear","iron_pickaxe","iron_shield","halberd","golem_axe","frost_sword","witch_staff_recipe","golem_armor","frost_armor","iron_armor","steel_armor"] and (not bool(town.get("forge",false)) or int(town["level"])<3): return false
 	if item in ["cord","bow","arrows","rod"] and int(town["level"])<1: return false
 	for material in CRAFT_RECIPES[item].keys():
 		if float(town.get(material,0))<float(CRAFT_RECIPES[item][material]): return false
@@ -2663,6 +2677,8 @@ func equipment_job(person:Dictionary,town:Dictionary) -> bool:
 	return false
 
 func next_craft(town:Dictionary) -> String:
+	var queued:String=str(town.get("requested_craft",""))
+	if not queued.is_empty() and craft_allowed(town,queued): return queued
 	var desired:Array=[]
 	var bow_needed:bool=false
 	for person in people:
@@ -2674,6 +2690,9 @@ func next_craft(town:Dictionary) -> String:
 			if tool not in ["pickaxe","iron_pickaxe"]: desired.append("pickaxe")
 			elif tool!="iron_pickaxe" and bool(town.get("forge",false)): desired.append("iron_pickaxe")
 		elif is_military(person):
+			var armor_target:int=clampi(int(town["level"]),1,4)
+			if int(person.get("armor",0))<armor_target and not bool(person.get("manual_armor",false)):
+				desired.append(["tribal_armor","leather_armor","iron_armor","steel_armor"][armor_target-1])
 			if str(person.get("military_role",""))!="archer" and not weapon.is_empty():
 				if str(person.get("shield_kind","")).is_empty(): desired.append("wood_shield")
 				if bool(town.get("forge",false)) and str(person.get("shield_kind",""))!="iron_shield": desired.append("iron_shield")
@@ -2717,7 +2736,7 @@ func crafting_job(person:Dictionary,town:Dictionary,step:float) -> bool:
 		job={"worker":person["id"],"item":item,"progress":0.0}
 		town["craft_job"]=job
 	var item:String=str(job["item"])
-	var forge_work:bool=item in ["metal","sword","steel_sword","iron_spear","iron_pickaxe","iron_shield","halberd","golem_axe","frost_sword","witch_staff_recipe","golem_armor","frost_armor"]
+	var forge_work:bool=item in ["metal","sword","steel_sword","iron_spear","iron_pickaxe","iron_shield","halberd","golem_axe","frost_sword","witch_staff_recipe","golem_armor","frost_armor","iron_armor","steel_armor"]
 	var pos:Vector2=workshop_position(town,"forge" if forge_work else "campfire")
 	if int(job["worker"])!=int(person["id"]):
 		# O especialista já na forja pode assumir uma encomenda ainda não iniciada.
@@ -2733,6 +2752,7 @@ func crafting_job(person:Dictionary,town:Dictionary,step:float) -> bool:
 		job["progress"]=float(job["progress"])+step
 		if float(job["progress"])>=(12.0 if forge_work else 5.0):
 			if craft_item(town,item):
+				if str(town.get("requested_craft",""))==item: town["requested_craft"]=""
 				sound_at("forge" if forge_work else "build",person)
 				gain_xp(person,5.0,"trabalho")
 			town["craft_job"]={}
