@@ -2624,7 +2624,8 @@ func _draw_building_art(p:Vector2,size:float,stage:int,biome:String) -> void:
 		var cap_columns:Array=[Vector2i(66,67),Vector2i(64,63),Vector2i(66,65),Vector2i(65,65)]
 		var cap_y:float=float(cap_rows[row][stage])
 		var cap_x:float=float(cap_columns[row][stage])
-		_draw_building_piece(dest,source.position,Rect2(0,0,58,cap_y))
+		# Sobrepor um pixel na emenda para evitar fresta causada por filtragem subpixel.
+		_draw_building_piece(dest,source.position,Rect2(0,0,58,cap_y+1.0))
 		_draw_building_piece(dest,source.position,Rect2(0,cap_y,96,96-cap_y))
 		_draw_house_smoke(dest.position+Vector2(cap_x,cap_y)*size/96.0,size,p)
 	else:
