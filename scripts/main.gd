@@ -564,7 +564,7 @@ func _draw() -> void:
 			var scaffold: Vector2 = _world_to_screen(Vector2(float(site["x"])+0.5,float(site["y"])+0.5)) if site.has("x") else center + build_spot * unit
 			if MAP_AREA.grow(-unit).has_point(scaffold):
 				_draw_landscape_object("construction_site",scaffold,unit*0.85)
-				_draw_project_marker(site,scaffold,unit)
+				# Marcador desenhado sobre a obra na camada superior.
 		if int(town["id"]) == selected_town_id and MAP_AREA.has_point(center):
 			draw_arc(center, 35.0 * zoom, 0.0, TAU, 32, Color("#fff0a0"), 3.0)
 	for animal in world.wildlife:
@@ -607,6 +607,12 @@ func _draw() -> void:
 		if int(b["id"]) == controlled_id and MAP_AREA.grow(-21.0*zoom).has_point(center):
 			draw_arc(center, 19.0 * zoom, 0, TAU, 20, Color("#6cffda"), 3.0)
 	_draw_depth_entities()
+	for town in world.towns:
+		var project:Dictionary=town.get("construction",{})
+		if project.is_empty() or not project.has("x"): continue
+		var anchor:Vector2=_world_to_screen(Vector2(float(project["x"])+0.5,float(project["y"])+0.5))
+		var project_unit:float=TILE_SIZE*zoom
+		if MAP_AREA.grow(-project_unit).has_point(anchor): _draw_project_marker(project,anchor,project_unit)
 	_draw_swamp_creatures()
 	_draw_combat_feedback()
 	draw_rect(MAP_AREA, Color("#bc985d", 0.70), false, 2.0)
@@ -2082,6 +2088,16 @@ func _draw_project_marker(site:Dictionary,p:Vector2,unit:float) -> void:
 	var icon:String={"castle":"castle","upgrade":"hut","house":"hut","farm":"farm","campfire":"fire","oven":"oven","forge":"forge","crossing":"bridge"}.get(kind,"hut")
 	var badge_pos:Vector2=p-Vector2(0,unit*0.72)
 	var icon_size:float=clampf(unit*0.20,8.0,16.0)
+	# Martelo branco, balanco discreto apenas durante a obra.
+	var hammer_scale:float=clampf(unit*0.022,0.8,2.2)
+	var hammer_pos:Vector2=badge_pos-Vector2(0,25.0+2.0*sin(world.swamp_clock*4.0))
+	if MAP_AREA.grow(-18.0).has_point(hammer_pos):
+		draw_set_transform(hammer_pos,sin(world.swamp_clock*5.0)*0.24 if portion>=0.999 else 0.0,Vector2.ONE*hammer_scale)
+		draw_rect(Rect2(-2,-3,4,12),Color("#493e32"))
+		draw_rect(Rect2(-1,-2,2,10),Color("#ffffff"))
+		draw_rect(Rect2(-7,-7,14,6),Color("#493e32"))
+		draw_rect(Rect2(-6,-6,12,4),Color("#ffffff"))
+		draw_set_transform(Vector2.ZERO)
 	var remaining_wood:int=maxi(0,ceili(float(required.get("wood",0))-float(delivered.get("wood",0))))
 	var remaining_stone:int=maxi(0,ceili(float(required.get("stone",0))-float(delivered.get("stone",0))))
 	if remaining_wood>0 or remaining_stone>0:
@@ -2388,7 +2404,7 @@ func _natural_tree_key(tree:Dictionary) -> String:
 
 func _draw_natural_animal(animal:Dictionary,p:Vector2) -> void:
 	var species:String=str(animal["species"])
-	var s:float=zoom*float({"deer":27,"rabbit":17,"snow_hare":17,"chicken":16,"capybara":23,"duck":18,"crocodile":29,"frog":14,"camel":30,"heron":22,"boar":24,"fox":21,"turtle":17,"lizard":16,"cow":28,"sheep":23,"goat":24,"horse":30,"pig":22,"dog":21,"cat":17,"eagle":23,"owl":19,"crow":19,"bat":15,"penguin":19,"wolf":26,"bear":33}.get(species,19))
+	var s:float=zoom*float({"deer":27,"rabbit":17,"snow_hare":17,"chicken":16,"capybara":23,"duck":18,"crocodile":29,"frog":14,"camel":30,"heron":22,"boar":24,"fox":21,"turtle":17,"lizard":16,"cow":28,"sheep":23,"goat":24,"horse":38,"pig":22,"dog":21,"cat":17,"eagle":23,"owl":19,"crow":19,"bat":15,"penguin":19,"wolf":26,"bear":33}.get(species,19))
 	_draw_fauna(animal,p,s,species)
 
 
@@ -3097,7 +3113,7 @@ func _draw_fauna(animal:Dictionary,p:Vector2,s:float,species:String) -> void:
 	if depth>0:
 		_draw_water_actor(FAUNA_APPROVED,Rect2(frame*48,row*48,48,48),p,s,face,depth,species,moving)
 		return
-	if species!="turtle" and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
+	if species not in ["turtle","horse","bat"] and not moving and str(animal.get("state","")) in ["Pastando","Fuçando","Bicando","Comendo","Pescando"]:
 		frame=3 if int(world.swamp_clock*1.8)%2==0 else 0
 	var bounce:float=absf(sin(phase))*s*0.06 if moving and species in ["frog","rabbit","snow_hare"] else 0.0
 	# Manter animacao e remover halo escuro artificial sob os animais.
