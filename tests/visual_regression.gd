@@ -187,13 +187,13 @@ func _run() -> void:
 	# trocar a textura original por uma rocha generica.
 	if game._golem_rest_art==null:
 		push_error("Golem sem pose de repouso!")
-		get_tree().quit(1)
+		quit(1)
 		return
-	var standing_top:int=game.GOLEM_APPROVED.get_image().get_region(Rect2i(0,0,64,64)).get_used_rect().position.y
+	var standing_top:int=roundi(game._golem_stand_top*64.0)
 	var rest_top:int=game._golem_rest_art.get_image().get_used_rect().position.y
 	if rest_top<standing_top+6:
 		push_error("Golem continua em pe no repouso!")
-		get_tree().quit(1)
+		quit(1)
 		return
 	# Registrar poses de movimento e repouso sem alterar a simulacao do jogador.
 	w.speed=1.0
