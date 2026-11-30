@@ -147,6 +147,10 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
+          if ! command -v python3 >/dev/null 2>&1; then
+            apt-get update -qq
+            apt-get install -y -qq python3
+          fi
           python3 - <<'PY'
           import zipfile, hashlib, pathlib
           apk=pathlib.Path("build/Legado-das-Eras-debug.apk")
