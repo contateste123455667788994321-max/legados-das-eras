@@ -3446,8 +3446,8 @@ func _prepare_clean_art() -> void:
 		golem_img.convert(Image.FORMAT_RGBA8)
 		var standing:Image=golem_img.get_region(Rect2i(0,0,64,64))
 		_golem_stand_top=float(standing.get_used_rect().position.y)/64.0
-		var crouch:Image=_make_golem_pose(standing,16)
-		var rising:Image=_make_golem_pose(standing,8)
+		var crouch:Image=_make_golem_pose(standing,28)
+		var rising:Image=_make_golem_pose(standing,14)
 		_golem_rest_top=float(crouch.get_used_rect().position.y)/64.0
 		_golem_rise_top=float(rising.get_used_rect().position.y)/64.0
 		_golem_rest_art=ImageTexture.create_from_image(crouch)

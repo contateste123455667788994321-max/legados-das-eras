@@ -78,6 +78,15 @@ func _run() -> void:
 	game.landscape_texture=null
 	w.news="Teste visual - construcoes e fronteiras"
 	await _capture("01-vila-tribal",Vector2(7,7),2.1)
+	# Conferir as duas artes de estrada realmente desenhadas no mapa.
+	for town in w.towns:
+		if int(town.get("houses",0))>0: town["road_level"]=1
+	await _capture("01-vila-ruas-terra",Vector2(7,7),2.1)
+	for town in w.towns:
+		if int(town.get("houses",0))>0: town["road_level"]=2
+	await _capture("01-vila-ruas-pedra",Vector2(7,7),2.1)
+	for town in w.towns:
+		town["road_level"]=0
 	await _capture("02-vila-castelo-nivel2",Vector2(19,7),2.1)
 	await _capture("03-vila-deserto-nivel3",Vector2(40,7),2.1)
 	for site in w.sites:
