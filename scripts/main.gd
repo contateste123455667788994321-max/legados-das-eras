@@ -3421,13 +3421,38 @@ func _clean_ancestral_frame(img:Image,witch:bool) -> void:
 # O nucleo azul fica muito acima dessa regiao e permanece intacto.
 func _remove_golem_ground(img:Image) -> void:
 	for frame in range(4):
+		# Retirar apenas azul e verde-agua na faixa do solo, nunca o peito.
 		for y in range(53,64):
 			for x in range(64):
 				var point:=Vector2i(frame*64+x,y)
 				var c:Color=img.get_pixelv(point)
 				if c.a>0.08 and c.g>c.r*1.08 and c.b>c.r*1.03 and c.g>0.14:
 					img.set_pixelv(point,Color.TRANSPARENT)
-
+		# Depois da limpeza, remover somente as sujeiras DESCONECTADAS do corpo.
+		# A checagem cobre o quadro inteiro para preservar pernas e punhos.
+		var visited:Dictionary={}
+		for y in range(64):
+			for x in range(64):
+				var start:=Vector2i(x,y)
+				if visited.has(start): continue
+				visited[start]=true
+				if img.get_pixel(frame*64+x,y).a<0.08: continue
+				var pixels:Array[Vector2i]=[start]
+				var index:int=0
+				var lowest:int=y
+				while index<pixels.size():
+					var p:Vector2i=pixels[index]
+					index+=1
+					lowest=mini(lowest,p.y)
+					for dy in range(-1,2):
+						for dx in range(-1,2):
+							var q:=p+Vector2i(dx,dy)
+							if q.x<0 or q.x>=64 or q.y<0 or q.y>=64 or visited.has(q): continue
+							visited[q]=true
+							if img.get_pixel(frame*64+q.x,q.y).a>=0.08: pixels.append(q)
+				if lowest>=53 and pixels.size()<=10:
+					for p in pixels:
+						img.set_pixel(frame*64+p.x,p.y,Color.TRANSPARENT)
 
 func _prepare_clean_art() -> void:
 	# Quadros separados, sem residuos flutuando da imagem de referencia.
