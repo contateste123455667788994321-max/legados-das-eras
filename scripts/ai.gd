@@ -91,6 +91,8 @@ func _manage_town(sim, town: Dictionary, step: float) -> void:
 			sim.start_construction(int(town["id"]),"house")
 		elif int(town["houses"])>0 and not bool(town.get("campfire",false)) and float(town["wood"])>=10:
 			sim.start_construction(int(town["id"]),"campfire")
+		elif int(town.get("houses",0))>0 and int(town.get("road_level",1))==0 and float(town["wood"])>=4:
+			sim.start_construction(int(town["id"]),"road")
 		elif sim.village_at_war(town) and float(town["wood"])>=3 and not sim.next_palisade(town).is_empty():
 			sim.start_construction(int(town["id"]),"palisade")
 		elif (pop>=sim.housing_capacity(town)-2 or int(town["houses"])>=4) and sim.upgrade_index(town)>=0 and float(town["wood"])>=18 and float(town.get("stone",0))>=12:
@@ -101,6 +103,8 @@ func _manage_town(sim, town: Dictionary, step: float) -> void:
 			sim.start_construction(int(town["id"]), "farm")
 		elif bool(town.get("campfire",false)) and not bool(town.get("oven",false)) and float(town.get("stone",0))>=12 and float(town["wood"])>=8:
 			sim.start_construction(int(town["id"]),"oven")
+		elif int(town.get("road_level",1))==1 and int(town["level"])>=2 and float(town.get("stone",0))>=6 and float(town["wood"])>=2:
+			sim.start_construction(int(town["id"]),"road_upgrade")
 		elif not bool(town.get("crossing",false)) and float(town.get("stone",0))>=4 and float(town["wood"])>=16:
 			sim.start_construction(int(town["id"]),"crossing")
 		elif int(town["level"])>=3 and bool(town.get("oven",false)) and not bool(town.get("forge",false)) and float(town.get("stone",0))>=24 and float(town["wood"])>=20:

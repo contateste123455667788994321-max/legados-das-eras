@@ -152,7 +152,7 @@ func make_town(town_name: String, x: int, y: int, hostile: bool) -> void:
 		"law": "merito", "water": 18.0,
 		"home_biome": founding_biome,
 		"clothing": 0.0, "drought_preparation": false,
-		"houses": 0, "house_levels":[], "castle":false, "farms": 0, "campfire":false, "oven":false, "forge":false, "crossing":false, "stone":0.0, "construction": {}, "historical_events": []
+		"houses": 0, "house_levels":[], "road_level":0, "castle":false, "farms": 0, "campfire":false, "oven":false, "forge":false, "crossing":false, "stone":0.0, "construction": {}, "historical_events": []
 	}
 	towns.append(town)
 	tiles[y][x] = "grass"
@@ -322,6 +322,8 @@ func construction_cost(kind: String) -> float:
 		"castle": return 150.0
 		"tribal_castle": return 45.0
 		"castle_upgrade": return 90.0
+		"road": return 4.0
+		"road_upgrade": return 2.0
 		"palisade": return 3.0
 		"farm": return 18.0
 		"oven": return 8.0
@@ -340,6 +342,16 @@ func start_construction(town_id: int, kind: String) -> bool:
 		return false
 	if not town.get("construction", {}).is_empty():
 		news = str(town["name"]) + " ja esta construindo."
+		return false
+	var road_level:int=int(town.get("road_level",1))
+	if kind=="road" and road_level!=0:
+		news="A vila ja possui rua; melhore para pedra."
+		return false
+	if kind=="road_upgrade" and road_level!=1:
+		news="Construa primeiro a rua de terra, ou esta vila ja tem rua de pedra."
+		return false
+	if kind=="road_upgrade" and int(town["level"])<2:
+		news="A rua de pedra exige a segunda era."
 		return false
 	if kind == "house" and int(town.get("houses", 2)) >= 8:
 		news = "Esta aldeia atingiu o limite de casas."
@@ -373,8 +385,8 @@ func start_construction(town_id: int, kind: String) -> bool:
 		news = "Madeira insuficiente: precisa de %d, tem %d." % [int(cost), int(float(town["wood"]))]
 		return false
 	town["wood"] = float(town["wood"]) - cost
-	var label:String={"castle":"castelo","tribal_castle":"fortificacao tribal","castle_upgrade":"ampliacao do castelo","upgrade":"melhoria de casa","campfire":"fogueira","house":"casa","farm":"fazenda","oven":"forno","forge":"forja","crossing":"ponte","palisade":"paliçada"}[kind]
-	town["construction"]={"kind":kind,"progress":0.0,"duration":float({"castle":150,"tribal_castle":42,"castle_upgrade":95,"palisade":7,"upgrade":24,"campfire":8,"house":12,"farm":15,"oven":20,"forge":32,"crossing":26}[kind])}
+	var label:String={"castle":"castelo","tribal_castle":"fortificacao tribal","castle_upgrade":"ampliacao do castelo","upgrade":"melhoria de casa","campfire":"fogueira","house":"casa","farm":"fazenda","oven":"forno","forge":"forja","crossing":"ponte","palisade":"paliçada","road":"rua de terra","road_upgrade":"rua de pedra"}[kind]
+	town["construction"]={"kind":kind,"progress":0.0,"duration":float({"castle":150,"tribal_castle":42,"castle_upgrade":95,"palisade":7,"road":7,"road_upgrade":10,"upgrade":24,"campfire":8,"house":12,"farm":15,"oven":20,"forge":32,"crossing":26}[kind])}
 	var stone_cost:float=workshop_stone_cost(kind)
 	town["stone"]=float(town.get("stone",0))-stone_cost
 	_prepare_project(town)
@@ -430,6 +442,10 @@ func progress_construction(town: Dictionary, dt: float) -> void:
 			existing["y"]=pos.y
 	elif kind=="farm":
 		town["farms"]=int(town.get("farms",1))+1
+	elif kind=="road":
+		town["road_level"]=1
+	elif kind=="road_upgrade":
+		town["road_level"]=2
 	elif kind=="palisade":
 		var completed:Array=town.get("palisades",[])
 		var gate:bool=bool(site.get("gate",false))
@@ -440,7 +456,7 @@ func progress_construction(town: Dictionary, dt: float) -> void:
 		town[kind]=true
 		sites.append({"kind":kind,"x":site["x"],"y":site["y"],"town":town["id"]})
 	town["construction"]={}
-	var label:String={"castle":"Castelo nivel 3 construido","tribal_castle":"Castelo tribal construido","castle_upgrade":"Castelo nivel 2 construido","upgrade":"Casa ampliada","campfire":"Fogueira acesa","house":"Casa pronta","farm":"Fazenda pronta","oven":"Forno construido","forge":"Forja construida","crossing":"Ponte construida","palisade":"Trecho de paliçada pronto"}[kind]
+	var label:String={"castle":"Castelo nivel 3 construido","tribal_castle":"Castelo tribal construido","castle_upgrade":"Castelo nivel 2 construido","upgrade":"Casa ampliada","campfire":"Fogueira acesa","house":"Casa pronta","farm":"Fazenda pronta","oven":"Forno construido","forge":"Forja construida","crossing":"Ponte construida","palisade":"Trecho de paliçada pronto","road":"Rua de terra concluida","road_upgrade":"Rua de pedra concluida"}[kind]
 	var history: Array = town.get("historical_events", [])
 	history.append({"day": int(day), "event": label + "."})
 	if history.size() > 12:
@@ -1298,7 +1314,7 @@ func stop_wartime_construction(town:Dictionary) -> void:
 	town["construction"]={}
 
 func workshop_stone_cost(kind:String) -> float:
-	return float({"oven":12,"forge":24,"crossing":4,"upgrade":12,"castle":300,"tribal_castle":20,"castle_upgrade":140}.get(kind,0))
+	return float({"oven":12,"forge":24,"crossing":4,"road_upgrade":6,"upgrade":12,"castle":300,"tribal_castle":20,"castle_upgrade":140}.get(kind,0))
 
 func workshop_position(town:Dictionary,kind:String) -> Vector2:
 	var origin:=Vector2(float(town["x"]),float(town["y"]))
@@ -1310,6 +1326,7 @@ func workshop_position(town:Dictionary,kind:String) -> Vector2:
 	if kind=="farm":
 		var spots:Array[Vector2]=farm_layout(town)
 		return origin+spots[clampi(int(town.get("farms",1)),0,5)]
+	if kind in ["road","road_upgrade"]: return origin+Vector2(0,2.05)
 	if kind=="crossing":
 		var best:=Vector2(river_x(6,0),6)
 		for y in [6,14]:
@@ -3142,7 +3159,8 @@ func strike_ancestral(person:Dictionary) -> bool:
 		_mark_hit(actor,damage)
 		if kind=="golem" and int(actor.get("target_town",-1))<0:
 			actor["target_town"]=int(person["town"])
-			actor["state"]="Enfurecido"
+			actor["wake_until"]=swamp_clock+0.65
+			actor["state"]="Despertando"
 			news="O golem despertou e busca a aldeia que o atacou!"
 		if float(actor["health"])<=0:
 			actor["alive"]=false
@@ -3240,6 +3258,9 @@ func _update_ancestrals(dt:float,controlled_id:int) -> void:
 		actor["attack_cd"]=maxf(0,float(actor["attack_cd"])-dt)
 		var town_id:int=int(actor.get("target_town",-1))
 		if kind=="golem" and town_id<0: continue
+		if kind=="golem" and swamp_clock<float(actor.get("wake_until",0.0)):
+			actor["state"]="Despertando"
+			continue
 		var target:Dictionary={}
 		var best:float=6.0 if kind=="fenrir" else 2.0
 		for person in people:

@@ -7,6 +7,7 @@ config/name="Legado das Eras"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/description="Simulacao de civilizacoes com duas formas de jogar"
+config/icon="res://assets/icons/legado_app_192.png"
 
 [autoload]
 PatchLoader="*res://scripts/patch_loader.gd"

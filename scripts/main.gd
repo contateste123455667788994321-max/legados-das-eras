@@ -680,7 +680,8 @@ func _draw_village_paths(town:Dictionary,center:Vector2,unit:float,houses:Array[
 	if not MAP_AREA.grow(unit*8.0).has_point(center): return
 	var house_count:int=mini(int(town.get("houses",0)),houses.size())
 	var farm_count:int=mini(int(town.get("farms",0)),farms.size())
-	if house_count==0 and farm_count==0: return
+	var road_level:int=clampi(int(town.get("road_level",1)),0,2)
+	if road_level<=0 or (house_count==0 and farm_count==0): return
 	var lane_y:float=2.05
 	var left:float=0.0
 	var right:float=0.0
@@ -705,36 +706,44 @@ func _draw_village_paths(town:Dictionary,center:Vector2,unit:float,houses:Array[
 		right=maxf(right,route_x)
 		var door:Vector2=spot+Vector2(0,0.65)
 		var corner:=Vector2(route_x,door.y)
-		_draw_dirt_path(center,door,corner,unit,obstacles)
-		_draw_dirt_path(center,corner,Vector2(route_x,lane_y),unit,obstacles)
+		_draw_dirt_path(center,door,corner,unit,obstacles,road_level)
+		_draw_dirt_path(center,corner,Vector2(route_x,lane_y),unit,obstacles,road_level)
 	for i in range(farm_count):
 		var spot:Vector2=farms[i]
 		left=minf(left,spot.x)
 		right=maxf(right,spot.x)
-		_draw_dirt_path(center,Vector2(spot.x,lane_y),spot-Vector2(0,0.55),unit,obstacles)
-	_draw_dirt_path(center,Vector2(left,lane_y),Vector2(right,lane_y),unit,obstacles)
+		_draw_dirt_path(center,Vector2(spot.x,lane_y),spot-Vector2(0,0.55),unit,obstacles,road_level)
+	_draw_dirt_path(center,Vector2(left,lane_y),Vector2(right,lane_y),unit,obstacles,road_level)
 	if castle_level>0:
-		_draw_dirt_path(center,Vector2(0,castle_size*0.15+0.10),Vector2(0,lane_y),unit,obstacles)
+		_draw_dirt_path(center,Vector2(0,castle_size*0.15+0.10),Vector2(0,lane_y),unit,obstacles,road_level)
 
-func _draw_dirt_path(center:Vector2,a:Vector2,b:Vector2,unit:float,obstacles:Array[Rect2]) -> void:
-	var count:int=maxi(2,ceili(a.distance_to(b)/0.055))
+func _draw_dirt_path(center:Vector2,a:Vector2,b:Vector2,unit:float,obstacles:Array[Rect2],road_level:int) -> void:
+	if road_level<=0: return
+	var key:String="road_stone" if road_level>=2 else "road_dirt"
+	if not landscape_objects.has(key):
+		landscape_objects[key]=load("res://assets/landscape/"+key+".svg")
+	var texture:Texture2D=landscape_objects.get(key)
+	if texture==null: return
+	# Cada segmento recebe os mesmos pixels do atlas: terra no Lv1, pedras no Lv2.
+	var length:float=a.distance_to(b)
+	var count:int=maxi(1,ceili(length/0.31))
+	var vertical:bool=absf(b.y-a.y)>absf(b.x-a.x)
+	var width:float=unit*(0.34 if road_level==1 else 0.39)
 	for i in range(count+1):
-		var t:float=float(i)/float(count)
-		var local:Vector2=a.lerp(b,t)
+		var local:Vector2=a.lerp(b,float(i)/float(count))
 		var blocked:bool=false
 		for area in obstacles:
-			if area.grow(0.08).has_point(local):
+			if area.grow(0.07).has_point(local):
 				blocked=true
 				break
 		if blocked: continue
-		var p:Vector2=center+local*unit
-		var side:float=unit*(0.19+0.025*sin(local.x*7+local.y*9))
+		var p:Vector2=(center+local*unit).round()
 		if world.water_depth(_screen_to_world(p)-Vector2(0.5,0.5))>0.0: continue
-		if not MAP_AREA.grow(-side).has_point(p): continue
-		draw_rect(Rect2(p-Vector2.ONE*side*0.5,Vector2.ONE*side),Color("#8b794e",0.42))
-		draw_rect(Rect2(p-Vector2.ONE*side*0.39,Vector2.ONE*side*0.78),Color("#b39a67",0.86))
-		if posmod(roundi(local.x*29)+roundi(local.y*23),7)==0:
-			draw_rect(Rect2(p,Vector2.ONE*maxf(1,side*0.12)),Color("#d6bc87",0.7))
+		if not MAP_AREA.grow(-width*0.55).has_point(p): continue
+		# O atlas foi desenhado na horizontal. Girar sem interpolar preserva o pixel art.
+		draw_set_transform(p,PI*0.5 if vertical else 0.0)
+		draw_texture_rect(texture,Rect2(-width*0.52,-width*0.50,width*1.04,width),false)
+		draw_set_transform(Vector2.ZERO)
 
 func _draw_territory_borders() -> void:
 	var palette:Array[Color]=[Color("#bbb7a8"),Color("#69cafa"),Color("#f36d68"),Color("#a9cb84"),Color("#b7a2e0"),Color("#e8b183")]
@@ -1615,6 +1624,8 @@ func _show_construction() -> void:
 	build_picker.add_item("Casa (14 madeira)", 0)
 	build_picker.add_item("Fazenda (18 madeira)", 1)
 	build_picker.add_item("Fogueira (10 madeira)", 2)
+	build_picker.add_item("Rua de terra (4 madeira)", 3)
+	build_picker.add_item("Rua de pedra (2 madeira + 6 pedras)", 4)
 	var prefer_id := _preferred_town_id()
 	for i in range(town_picker.item_count):
 		if town_picker.get_item_id(i) == prefer_id:
@@ -1640,7 +1651,7 @@ func _show_construction() -> void:
 	town_picker.item_selected.connect(refresh_stock)
 	refresh_stock.call(0)
 	dialog.confirmed.connect(func() -> void:
-		var kind: String = ["house","farm","campfire"][build_picker.get_selected_id()]
+		var kind: String = ["house","farm","campfire","road","road_upgrade"][build_picker.get_selected_id()]
 		var target: int = town_picker.get_selected_id()
 		if world.start_construction(target, kind):
 			selected_town_id = target
@@ -1730,7 +1741,7 @@ func _show_diplomacy() -> void:
 func _show_options() -> void:
 	var popup := PopupMenu.new()
 	popup.add_item("Criar humanos e animais", 14)
-	popup.add_item("Construir casas / fazendas", 5)
+	popup.add_item("Construir casas / ruas / fazendas", 5)
 	popup.add_item("Controlar personagem / Soltar", 11)
 	popup.add_item("Inventario do personagem", 12)
 	popup.add_item("Forja e equipamentos", 19)
@@ -2335,14 +2346,15 @@ func _draw_swamp_creatures() -> void:
 		var phase:float=float(witch_visual.get("phase",0.0))
 		var walking:bool=bool(witch_visual.get("moving",false)) and world.speed>0
 		var casting:bool=str(witch.get("state",""))=="Lancando magia" and float(witch.get("cast",0.0))>4.0
+		# A bruxa usa o atlas aprovado, sem apagar componentes ou deformar a roupa.
 		if lift>0.15 or casting:
-			# Usar a pose limpa de invocacao; o quadro antigo 1 contem pixels estranhos.
-			_draw_walk_sprite(_witch_cast_art if _witch_cast_art!=null else WITCH_APPROVED,Rect2(0,0,64,64) if _witch_cast_art!=null else Rect2(128,0,64,64),p,43.0*zoom,face,phase,false,0.0)
-		elif walking and _witch_walk_art!=null:
-			var step:int=int(fposmod(phase,TAU)/TAU*4.0)
-			_draw_walk_sprite(_witch_walk_art,Rect2(step*64,0,64,64),p,43.0*zoom,face,phase,false,absf(sin(phase))*1.4*zoom)
+			_draw_walk_sprite(WITCH_APPROVED,Rect2(128,0,64,64),p,43.0*zoom,face,phase,false,0.0)
+		elif walking:
+			var step:int=int(fposmod(phase,TAU)/PI)%2
+			_draw_walk_sprite(WITCH_APPROVED,Rect2(step*64,0,64,64),p,43.0*zoom,face,phase,false,absf(sin(phase))*0.75*zoom)
 		else:
-			_draw_walk_sprite(_witch_walk_art if _witch_walk_art!=null else WITCH_APPROVED,Rect2(0,0,64,64),p,43.0*zoom,face,0.0,false,0.0)
+			_draw_walk_sprite(WITCH_APPROVED,Rect2(0,0,64,64),p,43.0*zoom,face,0.0,false,0.0)
+
 		if MAP_AREA.grow(-30*zoom).has_point(p):
 			var bar:=Rect2(p+Vector2(-16,-37)*zoom,Vector2(32,4)*zoom)
 			draw_rect(bar,Color("#2a202d"))
@@ -2354,11 +2366,12 @@ func _draw_swamp_creatures() -> void:
 		var size:float=(106.0 if kind=="golem" else 66.0)*zoom
 		var moving:bool=bool(ancient.get("moving",false))
 		var striking:bool=float(ancient.get("hit_anim_until",0))>world.swamp_clock
-		var atlas:Texture2D=(_golem_art if _golem_art!=null else GOLEM_APPROVED) if kind=="golem" else FENRIR_APPROVED
+		var atlas:Texture2D=GOLEM_APPROVED if kind=="golem" else FENRIR_APPROVED
 		var phase:float=float(ancient.get("walk_phase",0))
 		var frame:int=2 if striking else (int(fposmod(phase,TAU)/TAU*4.0) if moving else 0)
 		var dormant:bool=kind=="golem" and int(ancient.get("target_town",-1))<0 and not moving and not striking
-		if dormant and _golem_rest_art!=null:
+		var waking:bool=kind=="golem" and world.swamp_clock<float(ancient.get("wake_until",0.0))
+		if (dormant or waking and float(ancient.get("wake_until",0.0))-world.swamp_clock>0.20) and _golem_rest_art!=null:
 			_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
 		else:
 			_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.035 if moving else 0.0)
@@ -2368,7 +2381,7 @@ func _draw_swamp_creatures() -> void:
 				var angle:float=float(i)*TAU/7.0
 				var particle:Vector2=center+Vector2(cos(angle),sin(angle)*0.45)*(12.0+18.0*(1.0-fade))*zoom
 				draw_rect(Rect2(particle,Vector2.ONE*maxf(1.0,3.0*zoom*fade)),Color(0.65,0.55,0.42,fade) if kind=="golem" else Color(0.65,0.88,1.0,fade))
-		if not dormant and MAP_AREA.grow(-30*zoom).has_point(center):
+		if MAP_AREA.grow(-30*zoom).has_point(center):
 			var life:=Rect2(center+Vector2(-size*0.31,-size*0.98),Vector2(size*0.62,maxf(2,zoom*2)))
 			draw_rect(life,Color("#292b32"))
 			draw_rect(Rect2(life.position,Vector2(life.size.x*clampf(float(ancient["health"])/float(ancient["max_health"]),0,1),life.size.y)),Color("#a3dce7" if kind=="fenrir" else "#c3874c"))
@@ -3380,57 +3393,32 @@ func _clean_ancestral_frame(img:Image,witch:bool) -> void:
 
 func _prepare_clean_art() -> void:
 	# Quadros separados, sem residuos flutuando da imagem de referencia.
-	var witch_img:Image=WITCH_APPROVED.get_image()
-	if witch_img!=null and (not witch_img.is_compressed() or witch_img.decompress()==OK):
-		witch_img.convert(Image.FORMAT_RGBA8)
-		var body:Image=witch_img.get_region(Rect2i(0,0,64,64))
-		var casting:Image=witch_img.get_region(Rect2i(128,0,64,64))
-		_clean_ancestral_frame(body,true)
-		_clean_ancestral_frame(casting,true)
-		_witch_cast_art=ImageTexture.create_from_image(casting)
-		var walk:=Image.create(256,64,false,Image.FORMAT_RGBA8)
-		walk.fill(Color.TRANSPARENT)
-		for frame in range(4):
-			for y in range(64):
-				for x in range(64):
-					var pixel:Color=body.get_pixel(x,y)
-					if pixel.a<0.10: continue
-					var sway:int=roundi(sin(float(frame)*TAU/4.0)*clampf((float(y)-34.0)/14.0,0.0,1.0)*2.0)
-					var leg:int=0
-					if y>=44:
-						leg=roundi(cos(float(frame)*TAU/4.0)*(1.0 if x<30 else -1.0)*clampf((float(y)-44.0)/8.0,0.0,1.0)*3.0)
-					var to_x:int=x+sway
-					var to_y:int=y+leg
-					if to_x>=0 and to_x<64 and to_y>=0 and to_y<64: walk.set_pixel(frame*64+to_x,to_y,pixel)
-		_witch_walk_art=ImageTexture.create_from_image(walk)
+	# Não limpar ou deformar a bruxa: usar os três quadros originais.
+	_witch_walk_art=WITCH_APPROVED
+	_witch_cast_art=WITCH_APPROVED
+	# Golem recolhido: rearranjar pixels da própria skin, sem usar uma rocha comum.
+	_golem_art=GOLEM_APPROVED
 	var golem_img:Image=GOLEM_APPROVED.get_image()
 	if golem_img!=null and (not golem_img.is_compressed() or golem_img.decompress()==OK):
 		golem_img.convert(Image.FORMAT_RGBA8)
-		var golem_walk:=Image.create(256,64,false,Image.FORMAT_RGBA8)
-		golem_walk.fill(Color.TRANSPARENT)
-		for frame in range(4):
-			var cell:Image=golem_img.get_region(Rect2i(frame*64,0,64,64))
-			_clean_ancestral_frame(cell,false)
-			for y in range(64):
-				for x in range(64):
-					var pixel:Color=cell.get_pixel(x,y)
-					if pixel.a<0.10: continue
-					var lift:int=0
-					if y>=39:
-						lift=roundi(sin(float(frame)*TAU/4.0)*(1.0 if x<32 else -1.0)*clampf((float(y)-39.0)/12.0,0.0,1.0)*4.0)
-					var to_y:int=y+lift
-					if to_y>=0 and to_y<64: golem_walk.set_pixel(frame*64+x,to_y,pixel)
-		_golem_art=ImageTexture.create_from_image(golem_walk)
-		var rock:Image=preload("res://assets/landscape/rocha_aprovada.png").get_image()
-		if rock.is_compressed(): rock.decompress()
-		rock.convert(Image.FORMAT_RGBA8)
-		var bounds:Rect2i=rock.get_used_rect()
-		if bounds.has_area():
-			rock=rock.get_region(bounds)
-			rock.resize(52,maxi(1,roundi(52.0*float(bounds.size.y)/float(bounds.size.x))),Image.INTERPOLATE_NEAREST)
-			var rest:=Image.create(64,64,false,Image.FORMAT_RGBA8)
-			rest.blit_rect(rock,Rect2i(Vector2i.ZERO,rock.get_size()),Vector2i(6,64-rock.get_height()))
-			_golem_rest_art=ImageTexture.create_from_image(rest)
+		var standing:Image=golem_img.get_region(Rect2i(0,0,64,64))
+		var rest:=Image.create(64,64,false,Image.FORMAT_RGBA8)
+		rest.fill(Color.TRANSPARENT)
+		for y in range(64):
+			for x in range(64):
+				var pixel:Color=standing.get_pixel(x,y)
+				if pixel.a<0.10: continue
+				var nx:int=x
+				var ny:int=y
+				if y<39:
+					ny+=5
+				elif y>=49:
+					nx+=(-3 if x<32 else 3)
+					ny-=2
+				if nx>=0 and nx<64 and ny>=0 and ny<64:
+					rest.set_pixel(nx,ny,pixel)
+		_golem_rest_art=ImageTexture.create_from_image(rest)
+
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):
 		animals.convert(Image.FORMAT_RGBA8)
