@@ -2370,25 +2370,22 @@ func _draw_swamp_creatures() -> void:
 		var size:float=(106.0 if kind=="golem" else 66.0)*zoom
 		var moving:bool=bool(ancient.get("moving",false))
 		var striking:bool=float(ancient.get("hit_anim_until",0))>world.swamp_clock
-		var atlas:Texture2D=GOLEM_APPROVED if kind=="golem" else FENRIR_APPROVED
+		var atlas:Texture2D=(_golem_art if _golem_art!=null else GOLEM_APPROVED) if kind=="golem" else FENRIR_APPROVED
 		var phase:float=float(ancient.get("walk_phase",0))
 		var frame:int=2 if striking else (int(fposmod(phase,TAU)/TAU*4.0) if moving else 0)
 		var dormant:bool=kind=="golem" and int(ancient.get("target_town",-1))<0 and not moving and not striking
 		var waking:bool=kind=="golem" and world.swamp_clock<float(ancient.get("wake_until",0.0))
 		var golem_top:float=_golem_stand_top
-		if dormant and _golem_rest_art!=null:
-			_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
-			golem_top=_golem_rest_top
-		elif waking and _golem_rest_art!=null:
-			var remaining:float=float(ancient.get("wake_until",0.0))-world.swamp_clock
-			if remaining>0.38:
-				_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
-				golem_top=_golem_rest_top
-			elif remaining>0.14 and _golem_rise_art!=null:
-				_draw_walk_sprite(_golem_rise_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
-				golem_top=_golem_rise_top
-			else:
-				_draw_walk_sprite(atlas,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
+		if dormant:
+			# O golem repousa de lado: os pixels da skin sao apenas girados, nunca esmagados.
+			_draw_golem_tilted(center,size,float(ancient.get("face",1.0)),-PI*0.5,0.15)
+			golem_top=0.32
+		elif waking:
+			# 0 = deitado; 1 = em pe. A rotacao e a altura evoluem suavemente.
+			var progress:float=clampf(1.0-(float(ancient.get("wake_until",0.0))-world.swamp_clock)/0.65,0.0,1.0)
+			var eased:float=progress*progress*(3.0-2.0*progress)
+			_draw_golem_tilted(center,size,float(ancient.get("face",1.0)),-PI*0.5*(1.0-eased),0.15+0.26*eased)
+			golem_top=lerpf(0.32,_golem_stand_top,eased)
 		else:
 			_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.035 if moving else 0.0)
 		if striking and MAP_AREA.grow(-20*zoom).has_point(center):
@@ -2607,6 +2604,17 @@ func _draw_actor_region_clipped(texture:Texture2D,source:Rect2,p:Vector2,dest:Re
 	draw_texture_rect_region(texture,local,uv)
 	draw_set_transform(Vector2.ZERO)
 
+
+
+# O sprite aprovado gira como um corpo rigido ao acordar. Nenhuma parte da
+# cabeca, dos bracos, das pernas ou do nucleo sofre distorcao de pixels.
+func _draw_golem_tilted(p:Vector2,size:float,face:float,angle:float,anchor:float) -> void:
+	if _golem_art==null: return
+	if not MAP_AREA.grow(size).has_point(p): return
+	var pivot:Vector2=p-Vector2(0,size*anchor)
+	draw_set_transform(pivot,angle,Vector2(-1.0 if face<0.0 else 1.0,1.0))
+	draw_texture_rect_region(_golem_art,Rect2(Vector2(-size*0.5,-size*0.5),Vector2.ONE*size),Rect2(0,0,64,64))
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_animated_beast(b:Dictionary,p:Vector2,key:String) -> void:
 	if key in ["bear_brown","bear_black","bear_polar"]:
@@ -3409,49 +3417,35 @@ func _clean_ancestral_frame(img:Image,witch:bool) -> void:
 			if outside:
 				for p in component: img.set_pixelv(p,Color.TRANSPARENT)
 
-# Pose montada usando somente a skin original. As cores e os pixels nao sao
-# redesenhados; cabeca e ombros se recolhem sobre o tronco e as pernas se abrem.
-func _make_golem_pose(original:Image,head_drop:int) -> Image:
-	var pose:=Image.create(64,64,false,Image.FORMAT_RGBA8)
-	pose.fill(Color.TRANSPARENT)
-	# Base e membros primeiro: a cabeca se sobrepoe ao tronco no final.
-	for y in range(32,64):
-		for x in range(64):
-			var c:Color=original.get_pixel(x,y)
-			if c.a<0.10: continue
-			var nx:int=x
-			if y>=48:
-				if x<27: nx=maxi(0,x-3)
-				elif x>36: nx=mini(63,x+3)
-			pose.set_pixel(nx,y,c)
-	for y in range(32):
-		for x in range(64):
-			var c:Color=original.get_pixel(x,y)
-			if c.a<0.10: continue
-			var bend:int=roundi(float(head_drop)*(1.0-float(y)/41.0))
-			var ny:int=mini(63,y+bend)
-			pose.set_pixel(x,ny,c)
-	return pose
+# Remover APENAS os pixels de agua turquesa no chao (y >= 53).
+# O nucleo azul fica muito acima dessa regiao e permanece intacto.
+func _remove_golem_ground(img:Image) -> void:
+	for frame in range(4):
+		for y in range(53,64):
+			for x in range(64):
+				var point:=Vector2i(frame*64+x,y)
+				var c:Color=img.get_pixelv(point)
+				if c.a>0.08 and c.g>c.r*1.08 and c.b>c.r*1.03 and c.g>0.14:
+					img.set_pixelv(point,Color.TRANSPARENT)
+
 
 func _prepare_clean_art() -> void:
 	# Quadros separados, sem residuos flutuando da imagem de referencia.
 	# Não limpar ou deformar a bruxa: usar os três quadros originais.
 	_witch_walk_art=WITCH_APPROVED
 	_witch_cast_art=WITCH_APPROVED
-	# A imagem aprovada e mantida: no repouso os mesmos pixels mudam de posicao,
-	# deixando a cabeca baixa e as pernas apoiadas sem achatar a textura inteira.
+	# A mesma arte aprovada serve para todas as animacoes.
+	# Limpar os quatro quadros, sem alterar nucleo ou cores do corpo.
 	_golem_art=GOLEM_APPROVED
 	var golem_img:Image=GOLEM_APPROVED.get_image()
 	if golem_img!=null and (not golem_img.is_compressed() or golem_img.decompress()==OK):
 		golem_img.convert(Image.FORMAT_RGBA8)
 		var standing:Image=golem_img.get_region(Rect2i(0,0,64,64))
 		_golem_stand_top=float(standing.get_used_rect().position.y)/64.0
-		var crouch:Image=_make_golem_pose(standing,28)
-		var rising:Image=_make_golem_pose(standing,14)
-		_golem_rest_top=float(crouch.get_used_rect().position.y)/64.0
-		_golem_rise_top=float(rising.get_used_rect().position.y)/64.0
-		_golem_rest_art=ImageTexture.create_from_image(crouch)
-		_golem_rise_art=ImageTexture.create_from_image(rising)
+		_remove_golem_ground(golem_img)
+		_golem_art=ImageTexture.create_from_image(golem_img)
+		_golem_rest_art=_golem_art
+		_golem_rise_art=_golem_art
 
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):

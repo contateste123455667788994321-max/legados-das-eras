@@ -192,18 +192,26 @@ func _run() -> void:
 		w.swamp_spiders.append({"id":w.new_id(),"x":5.4+float(i)*1.0,"y":7.8,"emerge":0.0,"health":50.0})
 	w.news="Teste visual - ancestrais, bruxa e aranhas"
 	await _capture("07-ancestrais",Vector2(9.5,7),2.7)
-	# Teste visual de repouso: a silhueta precisa ser menor na altura, sem
-	# trocar a textura original por uma rocha generica.
-	if game._golem_rest_art==null:
-		push_error("Golem sem pose de repouso!")
-		quit(1)
-		return
-	var standing_top:int=roundi(game._golem_stand_top*64.0)
-	var rest_top:int=game._golem_rest_art.get_image().get_used_rect().position.y
-	if rest_top<standing_top+6:
-		push_error("Golem continua em pe no repouso!")
-		quit(1)
-		return
+	# Nenhuma mancha azul de chao pode sobreviver ao preparo dos quatro quadros.
+	var golem_atlas:Image=game._golem_art.get_image()
+	for frame in range(4):
+		for y in range(53,64):
+			for x in range(64):
+				var c:Color=golem_atlas.get_pixel(frame*64+x,y)
+				if c.a>0.08 and c.g>c.r*1.08 and c.b>c.r*1.03 and c.g>0.14:
+					push_error("Faixa azul de chao no golem: quadro "+str(frame))
+					quit(1)
+					return
+	# Fotos do golem realmente deitado, erguendo o corpo e em pe.
+	await _capture("07-golem-deitado",Vector2(9.5,7),2.7)
+	if w.ancestrals.has("golem"):
+		w.ancestrals["golem"]["target_town"]=1
+		w.ancestrals["golem"]["wake_until"]=w.swamp_clock+0.45
+	await _capture("07-golem-levantando",Vector2(9.5,7),2.7)
+	if w.ancestrals.has("golem"):
+		w.ancestrals["golem"]["wake_until"]=0.0
+	await _capture("07-golem-em-pe",Vector2(9.5,7),2.7)
+
 	# Registrar poses de movimento e repouso sem alterar a simulacao do jogador.
 	w.speed=1.0
 	game.witch_visual={"moving":true,"phase":PI/2.0,"face":1.0}
