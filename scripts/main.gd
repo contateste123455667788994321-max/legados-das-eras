@@ -27,6 +27,10 @@ var _witch_walk_art:Texture2D
 var _witch_cast_art:Texture2D
 var _golem_art:Texture2D
 var _golem_rest_art:Texture2D
+var _golem_rise_art:Texture2D
+var _golem_stand_top:float=0.12
+var _golem_rest_top:float=0.30
+var _golem_rise_top:float=0.23
 var update_restarting:bool=false
 var update_previous_speed:float=1.0
 var home_open:bool=false
@@ -680,7 +684,7 @@ func _draw_village_paths(town:Dictionary,center:Vector2,unit:float,houses:Array[
 	if not MAP_AREA.grow(unit*8.0).has_point(center): return
 	var house_count:int=mini(int(town.get("houses",0)),houses.size())
 	var farm_count:int=mini(int(town.get("farms",0)),farms.size())
-	var road_level:int=clampi(int(town.get("road_level",1)),0,2)
+	var road_level:int=clampi(int(town.get("road_level",0)),0,2)
 	if road_level<=0 or (house_count==0 and farm_count==0): return
 	var lane_y:float=2.05
 	var left:float=0.0
@@ -726,9 +730,9 @@ func _draw_dirt_path(center:Vector2,a:Vector2,b:Vector2,unit:float,obstacles:Arr
 	if texture==null: return
 	# Cada segmento recebe os mesmos pixels do atlas: terra no Lv1, pedras no Lv2.
 	var length:float=a.distance_to(b)
-	var count:int=maxi(1,ceili(length/0.31))
+	var count:int=maxi(1,ceili(length/0.26))
 	var vertical:bool=absf(b.y-a.y)>absf(b.x-a.x)
-	var width:float=unit*(0.34 if road_level==1 else 0.39)
+	var width:float=unit*(0.52 if road_level==1 else 0.56)
 	for i in range(count+1):
 		var local:Vector2=a.lerp(b,float(i)/float(count))
 		var blocked:bool=false
@@ -2371,8 +2375,20 @@ func _draw_swamp_creatures() -> void:
 		var frame:int=2 if striking else (int(fposmod(phase,TAU)/TAU*4.0) if moving else 0)
 		var dormant:bool=kind=="golem" and int(ancient.get("target_town",-1))<0 and not moving and not striking
 		var waking:bool=kind=="golem" and world.swamp_clock<float(ancient.get("wake_until",0.0))
-		if (dormant or waking and float(ancient.get("wake_until",0.0))-world.swamp_clock>0.20) and _golem_rest_art!=null:
+		var golem_top:float=_golem_stand_top
+		if dormant and _golem_rest_art!=null:
 			_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
+			golem_top=_golem_rest_top
+		elif waking and _golem_rest_art!=null:
+			var remaining:float=float(ancient.get("wake_until",0.0))-world.swamp_clock
+			if remaining>0.38:
+				_draw_walk_sprite(_golem_rest_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
+				golem_top=_golem_rest_top
+			elif remaining>0.14 and _golem_rise_art!=null:
+				_draw_walk_sprite(_golem_rise_art,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
+				golem_top=_golem_rise_top
+			else:
+				_draw_walk_sprite(atlas,Rect2(0,0,64,64),center,size,float(ancient.get("face",1.0)),0.0,false,0.0)
 		else:
 			_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.035 if moving else 0.0)
 		if striking and MAP_AREA.grow(-20*zoom).has_point(center):
@@ -2382,7 +2398,9 @@ func _draw_swamp_creatures() -> void:
 				var particle:Vector2=center+Vector2(cos(angle),sin(angle)*0.45)*(12.0+18.0*(1.0-fade))*zoom
 				draw_rect(Rect2(particle,Vector2.ONE*maxf(1.0,3.0*zoom*fade)),Color(0.65,0.55,0.42,fade) if kind=="golem" else Color(0.65,0.88,1.0,fade))
 		if MAP_AREA.grow(-30*zoom).has_point(center):
-			var life:=Rect2(center+Vector2(-size*0.31,-size*0.98),Vector2(size*0.62,maxf(2,zoom*2)))
+			# A barra segue o primeiro pixel visivel da pose; nunca fica distante da cabeca.
+			var life_y:float=center.y-size*0.91+size*golem_top-5.0*zoom if kind=="golem" else center.y-size*0.81
+			var life:=Rect2(Vector2(center.x-size*0.29,life_y),Vector2(size*0.58,maxf(2.0,zoom*2.5)))
 			draw_rect(life,Color("#292b32"))
 			draw_rect(Rect2(life.position,Vector2(life.size.x*clampf(float(ancient["health"])/float(ancient["max_health"]),0,1),life.size.y)),Color("#a3dce7" if kind=="fenrir" else "#c3874c"))
 	for spider in world.swamp_spiders:
@@ -3391,33 +3409,49 @@ func _clean_ancestral_frame(img:Image,witch:bool) -> void:
 			if outside:
 				for p in component: img.set_pixelv(p,Color.TRANSPARENT)
 
+# Pose montada usando somente a skin original. As cores e os pixels nao sao
+# redesenhados; cabeca e ombros se recolhem sobre o tronco e as pernas se abrem.
+func _make_golem_pose(original:Image,head_drop:int) -> Image:
+	var pose:=Image.create(64,64,false,Image.FORMAT_RGBA8)
+	pose.fill(Color.TRANSPARENT)
+	# Base e membros primeiro: a cabeca se sobrepoe ao tronco no final.
+	for y in range(32,64):
+		for x in range(64):
+			var c:Color=original.get_pixel(x,y)
+			if c.a<0.10: continue
+			var nx:int=x
+			if y>=48:
+				if x<27: nx=maxi(0,x-3)
+				elif x>36: nx=mini(63,x+3)
+			pose.set_pixel(nx,y,c)
+	for y in range(32):
+		for x in range(64):
+			var c:Color=original.get_pixel(x,y)
+			if c.a<0.10: continue
+			var bend:int=roundi(float(head_drop)*(1.0-float(y)/41.0))
+			var ny:int=mini(63,y+bend)
+			pose.set_pixel(x,ny,c)
+	return pose
+
 func _prepare_clean_art() -> void:
 	# Quadros separados, sem residuos flutuando da imagem de referencia.
 	# Não limpar ou deformar a bruxa: usar os três quadros originais.
 	_witch_walk_art=WITCH_APPROVED
 	_witch_cast_art=WITCH_APPROVED
-	# Golem recolhido: rearranjar pixels da própria skin, sem usar uma rocha comum.
+	# A imagem aprovada e mantida: no repouso os mesmos pixels mudam de posicao,
+	# deixando a cabeca baixa e as pernas apoiadas sem achatar a textura inteira.
 	_golem_art=GOLEM_APPROVED
 	var golem_img:Image=GOLEM_APPROVED.get_image()
 	if golem_img!=null and (not golem_img.is_compressed() or golem_img.decompress()==OK):
 		golem_img.convert(Image.FORMAT_RGBA8)
 		var standing:Image=golem_img.get_region(Rect2i(0,0,64,64))
-		var rest:=Image.create(64,64,false,Image.FORMAT_RGBA8)
-		rest.fill(Color.TRANSPARENT)
-		for y in range(64):
-			for x in range(64):
-				var pixel:Color=standing.get_pixel(x,y)
-				if pixel.a<0.10: continue
-				var nx:int=x
-				var ny:int=y
-				if y<39:
-					ny+=5
-				elif y>=49:
-					nx+=(-3 if x<32 else 3)
-					ny-=2
-				if nx>=0 and nx<64 and ny>=0 and ny<64:
-					rest.set_pixel(nx,ny,pixel)
-		_golem_rest_art=ImageTexture.create_from_image(rest)
+		_golem_stand_top=float(standing.get_used_rect().position.y)/64.0
+		var crouch:Image=_make_golem_pose(standing,16)
+		var rising:Image=_make_golem_pose(standing,8)
+		_golem_rest_top=float(crouch.get_used_rect().position.y)/64.0
+		_golem_rise_top=float(rising.get_used_rect().position.y)/64.0
+		_golem_rest_art=ImageTexture.create_from_image(crouch)
+		_golem_rise_art=ImageTexture.create_from_image(rising)
 
 	var animals:Image=FAUNA_APPROVED.get_image()
 	if animals!=null and (not animals.is_compressed() or animals.decompress()==OK):

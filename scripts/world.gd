@@ -343,7 +343,7 @@ func start_construction(town_id: int, kind: String) -> bool:
 	if not town.get("construction", {}).is_empty():
 		news = str(town["name"]) + " ja esta construindo."
 		return false
-	var road_level:int=int(town.get("road_level",1))
+	var road_level:int=int(town.get("road_level",0))
 	if kind=="road" and road_level!=0:
 		news="A vila ja possui rua; melhore para pedra."
 		return false

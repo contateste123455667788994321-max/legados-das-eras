@@ -183,6 +183,18 @@ func _run() -> void:
 		w.swamp_spiders.append({"id":w.new_id(),"x":5.4+float(i)*1.0,"y":7.8,"emerge":0.0,"health":50.0})
 	w.news="Teste visual - ancestrais, bruxa e aranhas"
 	await _capture("07-ancestrais",Vector2(9.5,7),2.7)
+	# Teste visual de repouso: a silhueta precisa ser menor na altura, sem
+	# trocar a textura original por uma rocha generica.
+	if game._golem_rest_art==null:
+		push_error("Golem sem pose de repouso!")
+		get_tree().quit(1)
+		return
+	var standing_top:int=game.GOLEM_APPROVED.get_image().get_region(Rect2i(0,0,64,64)).get_used_rect().position.y
+	var rest_top:int=game._golem_rest_art.get_image().get_used_rect().position.y
+	if rest_top<standing_top+6:
+		push_error("Golem continua em pe no repouso!")
+		get_tree().quit(1)
+		return
 	# Registrar poses de movimento e repouso sem alterar a simulacao do jogador.
 	w.speed=1.0
 	game.witch_visual={"moving":true,"phase":PI/2.0,"face":1.0}
