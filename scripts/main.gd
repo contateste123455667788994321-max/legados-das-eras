@@ -29,7 +29,7 @@ var _golem_art:Texture2D
 var _golem_rest_art:Texture2D
 var _golem_rise_art:Texture2D
 var _golem_stand_top:float=0.12
-var _golem_rest_top:float=0.30
+var _golem_rest_top:float=0.27
 var _golem_rise_top:float=0.23
 var update_restarting:bool=false
 var update_previous_speed:float=1.0
@@ -2377,15 +2377,17 @@ func _draw_swamp_creatures() -> void:
 		var waking:bool=kind=="golem" and world.swamp_clock<float(ancient.get("wake_until",0.0))
 		var golem_top:float=_golem_stand_top
 		if dormant:
-			# O golem repousa de lado: os pixels da skin sao apenas girados, nunca esmagados.
-			_draw_golem_tilted(center,size,float(ancient.get("face",1.0)),-PI*0.5,0.15)
-			golem_top=0.32
+			# Usa a pose abaixada aprovada; a textura original nao e girada nem deformada.
+			_draw_golem_rest(center,size,float(ancient.get("face",1.0)),1.0)
+			golem_top=_golem_rest_top
 		elif waking:
-			# 0 = deitado; 1 = em pe. A rotacao e a altura evoluem suavemente.
+			# Despertar suave: a pose de repouso some enquanto o sprite original se ergue.
 			var progress:float=clampf(1.0-(float(ancient.get("wake_until",0.0))-world.swamp_clock)/0.65,0.0,1.0)
 			var eased:float=progress*progress*(3.0-2.0*progress)
-			_draw_golem_tilted(center,size,float(ancient.get("face",1.0)),-PI*0.5*(1.0-eased),0.15+0.26*eased)
-			golem_top=lerpf(0.32,_golem_stand_top,eased)
+			var face:float=float(ancient.get("face",1.0))
+			_draw_golem_rest(center,size,face,1.0-eased)
+			_draw_actor_region_clipped(_golem_art,Rect2(0,0,64,64),center,Rect2(-size*0.5,-size*0.91,size,size),face,Color(1,1,1,eased))
+			golem_top=lerpf(_golem_rest_top,_golem_stand_top,eased)
 		else:
 			_draw_walk_sprite(atlas,Rect2(frame*64,0,64,64),center,size,float(ancient.get("face",1.0)),phase,false,absf(sin(phase))*size*0.035 if moving else 0.0)
 		if striking and MAP_AREA.grow(-20*zoom).has_point(center):
@@ -2592,7 +2594,7 @@ func _draw_walk_sprite(texture:Texture2D,source:Rect2,p:Vector2,s:float,face:flo
 	_draw_actor_region_clipped(texture,source,p,dest,face)
 
 # Recortar os pixels visiveis, inclusive quando o ator olha para a esquerda.
-func _draw_actor_region_clipped(texture:Texture2D,source:Rect2,p:Vector2,dest:Rect2,face:float) -> void:
+func _draw_actor_region_clipped(texture:Texture2D,source:Rect2,p:Vector2,dest:Rect2,face:float,modulate:Color=Color.WHITE) -> void:
 	if texture==null or not dest.has_area(): return
 	var screen_rect:=Rect2(p+dest.position,dest.size)
 	var clipped:=screen_rect.intersection(MAP_AREA)
@@ -2601,20 +2603,16 @@ func _draw_actor_region_clipped(texture:Texture2D,source:Rect2,p:Vector2,dest:Re
 	if face<0.0: local.position.x=-(local.position.x+local.size.x)
 	var uv:=Rect2(source.position+(local.position-dest.position)/dest.size*source.size,local.size/dest.size*source.size)
 	draw_set_transform(p,0.0,Vector2(-1.0 if face<0.0 else 1.0,1.0))
-	draw_texture_rect_region(texture,local,uv)
+	draw_texture_rect_region(texture,local,uv,modulate)
 	draw_set_transform(Vector2.ZERO)
 
 
-
-# O sprite aprovado gira como um corpo rigido ao acordar. Nenhuma parte da
-# cabeca, dos bracos, das pernas ou do nucleo sofre distorcao de pixels.
-func _draw_golem_tilted(p:Vector2,size:float,face:float,angle:float,anchor:float) -> void:
-	if _golem_art==null: return
-	if not MAP_AREA.grow(size).has_point(p): return
-	var pivot:Vector2=p-Vector2(0,size*anchor)
-	draw_set_transform(pivot,angle,Vector2(-1.0 if face<0.0 else 1.0,1.0))
-	draw_texture_rect_region(_golem_art,Rect2(Vector2(-size*0.5,-size*0.5),Vector2.ONE*size),Rect2(0,0,64,64))
-	draw_set_transform(Vector2.ZERO)
+# Sprite de repouso recortado da folha aprovada: mesma skin, sem fundo ou deformacao.
+func _draw_golem_rest(p:Vector2,size:float,face:float,alpha:float=1.0) -> void:
+	if _golem_rest_art==null or alpha<=0.0: return
+	var dest:=Rect2(Vector2(-size*0.66,-size*0.64),Vector2(size*1.32,size*0.73))
+	var source:=Rect2(0.0,0.0,float(_golem_rest_art.get_width()),float(_golem_rest_art.get_height()))
+	_draw_actor_region_clipped(_golem_rest_art,source,p,dest,face,Color(1,1,1,alpha))
 
 func _draw_animated_beast(b:Dictionary,p:Vector2,key:String) -> void:
 	if key in ["bear_brown","bear_black","bear_polar"]:
@@ -3469,7 +3467,11 @@ func _prepare_clean_art() -> void:
 		_golem_stand_top=float(standing.get_used_rect().position.y)/64.0
 		_remove_golem_ground(golem_img)
 		_golem_art=ImageTexture.create_from_image(golem_img)
-		_golem_rest_art=_golem_art
+		var rest_resource:Resource=load("res://assets/landscape/golem_repouso.svg")
+		if rest_resource is Texture2D:
+			_golem_rest_art=rest_resource
+		else:
+			_golem_rest_art=_golem_art
 		_golem_rise_art=_golem_art
 
 	var animals:Image=FAUNA_APPROVED.get_image()
